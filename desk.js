@@ -6,6 +6,8 @@ import { options, renderList, renderTicket } from "./view.js";
 const byId = id => document.getElementById(id);
 const screen = {
     signin: byId("signin"), signinForm: byId("signin-form"), picker: byId("account-picker"),
+    topbarName: byId("topbar-name"), topbarContext: byId("topbar-context"),
+    openCount: byId("open-count"), assignedCount: byId("assigned-count"), updatesCount: byId("updates-count"),
     workspace: byId("workspace"), title: byId("page-title"), description: byId("page-description"),
     name: byId("account-name"), role: byId("account-role"), notice: byId("notice"),
     query: byId("query"), status: byId("status-filter"), priority: byId("priority-filter"),
@@ -65,6 +67,9 @@ function render() {
     const selected = visible.find(request => request.id === state.selected) ?? visible[0];
     state.selected = selected?.id ?? null;
     screen.count.textContent = visible.length + " of " + owned.length + " requests";
+    screen.openCount.textContent = owned.filter(request => request.review.status !== "resolved").length;
+    screen.assignedCount.textContent = owned.filter(request => ["assigned", "active", "waiting"].includes(request.review.status)).length;
+    screen.updatesCount.textContent = owned.reduce((total, request) => total + (request.review.updates?.length ?? 0), 0);
     renderList(screen.list, visible, state.selected, staff, select);
     renderTicket(screen.ticket, selected, staff, changes => {
         changes.handoff = changes.handoff.trim();
@@ -85,6 +90,8 @@ function openWorkspace(account) {
     screen.workspace.hidden = false;
     screen.name.textContent = account.name;
     screen.role.textContent = account.role;
+    screen.topbarName.textContent = account.name;
+    screen.topbarContext.textContent = isStaff() ? "Helpdesk Workspace" : "Campus Helpdesk";
     screen.title.textContent = isStaff() ? "Service desk" : "My requests";
     screen.description.textContent = isStaff()
         ? "Read, assign, and respond to campus requests."

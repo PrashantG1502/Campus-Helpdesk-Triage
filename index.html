@@ -39,6 +39,16 @@
         </aside>
 
         <main id="main">
+            <header class="topbar">
+                <div class="topbar-brand">
+                    <strong>Student Portal</strong>
+                    <span id="topbar-context">Campus Helpdesk</span>
+                </div>
+                <div class="topbar-account">
+                    <span class="account-dot" aria-hidden="true"></span>
+                    <div><small>Signed in</small><strong id="topbar-name"></strong></div>
+                </div>
+            </header>
             <header class="page-head">
                 <div>
                     <h1 id="page-title">Requests</h1>
@@ -46,6 +56,11 @@
                 </div>
                 <button id="new-request" type="button" class="primary">New request</button>
             </header>
+            <section class="overview" aria-label="Request overview">
+                <article class="overview-card"><span>Open requests</span><strong id="open-count">0</strong></article>
+                <article class="overview-card"><span>Assigned</span><strong id="assigned-count">0</strong></article>
+                <article class="overview-card"><span>Updates</span><strong id="updates-count">0</strong></article>
+            </section>
             <p id="notice" class="notice" role="status"></p>
             <section class="filters" aria-label="Filter requests">
                 <label>Search <input id="query" type="search" placeholder="Request, message or reference"></label>
