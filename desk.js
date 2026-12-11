@@ -22,12 +22,29 @@ const state = { actor: null, selected: null, seed: [], seedError: false };
 const sessionKey = "campus-helpdesk-demo-account";
 const isStaff = () => state.actor?.role === "Staff";
 
-options(screen.picker, Object.fromEntries(accounts.map(account => [account.id, account.label])));
+options(screen.picker, { "": "Choose a demo account", ...Object.fromEntries(accounts.map(account => [account.id, account.label])) });
 options(screen.status, statuses, "All statuses");
 options(screen.priority, availablePriorities, "All priorities");
 
 function announce(message) {
     screen.notice.textContent = message;
+}
+
+function setFieldError(control, errorId, message) {
+    const error = byId(errorId);
+    if (!control || !error) return;
+    control.setAttribute("aria-invalid", "true");
+    if (!control.getAttribute("aria-describedby")?.includes(errorId)) {
+        control.setAttribute("aria-describedby", errorId);
+    }
+    error.textContent = message;
+}
+
+function clearFieldError(control, errorId) {
+    const error = byId(errorId);
+    if (!control || !error) return;
+    control.removeAttribute("aria-invalid");
+    error.textContent = "";
 }
 
 function select(id) {
@@ -42,9 +59,9 @@ function resetFilters() {
     screen.priority.value = "";
 }
 
-function write(change, notice) {
+async function write(change, notice) {
     try {
-        change();
+        await change();
     } catch {
         announce("The change could not be saved in this browser.");
         return false;
@@ -75,11 +92,11 @@ function render() {
         changes.handoff = changes.handoff.trim();
         if (changes.status === "assigned" && (!changes.team || !changes.handoff)) {
             announce("Choose a team and write a handoff before assigning this request.");
-            return;
+            return false;
         }
-        write(() => saveReview(selected.id, changes, state.actor), "Triage saved.");
+        return write(() => saveReview(selected.id, changes, state.actor), "Triage saved.");
     }, text => {
-        write(() => sendUpdate(selected.id, text, state.actor), "Update sent to the student.");
+        return write(() => sendUpdate(selected.id, text, state.actor), "Update sent to the student.");
     });
 }
 
@@ -110,6 +127,10 @@ function openIntake() {
     const staff = isStaff();
     screen.form.reset();
     screen.intakeError.textContent = "";
+    screen.submit.disabled = false;
+    for (const [controlName, errorId] of [["reporter", "reporter-error"], ["subject", "subject-error"], ["location", "location-error"], ["message", "message-error"]]) {
+        clearFieldError(screen.form.elements[controlName], errorId);
+    }
     screen.reporter.hidden = !staff;
     screen.form.elements.reporter.required = staff;
     screen.intakeTitle.textContent = staff ? "Log a message" : "New request";
@@ -119,11 +140,25 @@ function openIntake() {
 
 screen.signinForm.addEventListener("submit", event => {
     event.preventDefault();
+    const submit = byId("signin-submit");
+    clearFieldError(screen.picker, "account-error");
     const account = accounts.find(item => item.id === screen.picker.value);
-    if (!account) return;
-    sessionStorage.setItem(sessionKey, account.id);
-    openWorkspace(account);
+    if (!account) {
+        setFieldError(screen.picker, "account-error", "Choose a demo account before signing in.");
+        screen.picker.focus();
+        return;
+    }
+    submit.disabled = true;
+    try {
+        sessionStorage.setItem(sessionKey, account.id);
+        openWorkspace(account);
+    } catch {
+        setFieldError(screen.picker, "account-error", "Sign-in could not be completed in this browser.");
+    } finally {
+        submit.disabled = false;
+    }
 });
+screen.picker.addEventListener("change", () => clearFieldError(screen.picker, "account-error"));
 byId("signout").addEventListener("click", () => {
     sessionStorage.removeItem(sessionKey);
     state.actor = null;
@@ -139,26 +174,73 @@ byId("requests-nav").addEventListener("click", () => { resetFilters(); render();
 byId("close-intake").addEventListener("click", () => screen.intake.close());
 screen.intakeNav.addEventListener("click", openIntake);
 screen.newButton.addEventListener("click", openIntake);
-screen.form.addEventListener("submit", event => {
+screen.form.addEventListener("submit", async event => {
     event.preventDefault();
     const fields = new FormData(screen.form);
     const value = key => String(fields.get(key) || "").trim();
     const values = { reporter: value("reporter"), subject: value("subject"), location: value("location"), text: value("message") };
-    if (!values.subject || !values.text || (isStaff() && !values.reporter)) {
-        screen.intakeError.textContent = "Enter the required details before submitting.";
+
+    for (const [controlName, errorId] of [["reporter", "reporter-error"], ["subject", "subject-error"], ["location", "location-error"], ["message", "message-error"]]) {
+        clearFieldError(screen.form.elements[controlName], errorId);
+    }
+
+    let firstInvalid = null;
+    if (isStaff() && !values.reporter) {
+        setFieldError(screen.form.elements.reporter, "reporter-error", "Enter the student's name or reported contact name.");
+        firstInvalid ??= screen.form.elements.reporter;
+    } else if (isStaff() && values.reporter.length > 80) {
+        setFieldError(screen.form.elements.reporter, "reporter-error", "Reporter name must be 80 characters or fewer.");
+        firstInvalid ??= screen.form.elements.reporter;
+    }
+    if (!values.subject) {
+        setFieldError(screen.form.elements.subject, "subject-error", "Enter a subject.");
+        firstInvalid ??= screen.form.elements.subject;
+    } else if (values.subject.length < 3) {
+        setFieldError(screen.form.elements.subject, "subject-error", "Subject must be at least 3 characters.");
+        firstInvalid ??= screen.form.elements.subject;
+    } else if (values.subject.length > 100) {
+        setFieldError(screen.form.elements.subject, "subject-error", "Subject must be 100 characters or fewer.");
+        firstInvalid ??= screen.form.elements.subject;
+    }
+    if (values.location.length > 120) {
+        setFieldError(screen.form.elements.location, "location-error", "Location must be 120 characters or fewer.");
+        firstInvalid ??= screen.form.elements.location;
+    }
+    if (!values.text) {
+        setFieldError(screen.form.elements.message, "message-error", "Describe what happened.");
+        firstInvalid ??= screen.form.elements.message;
+    } else if (values.text.length < 10) {
+        setFieldError(screen.form.elements.message, "message-error", "Description must be at least 10 characters.");
+        firstInvalid ??= screen.form.elements.message;
+    } else if (values.text.length > 2400) {
+        setFieldError(screen.form.elements.message, "message-error", "Description must be 2400 characters or fewer.");
+        firstInvalid ??= screen.form.elements.message;
+    }
+
+    if (firstInvalid) {
+        screen.intakeError.textContent = "Review the highlighted fields before submitting.";
+        firstInvalid.focus();
         return;
     }
+
+    screen.submit.disabled = true;
     try {
         state.selected = submitRequest(values, state.actor);
     } catch {
         screen.intakeError.textContent = "The request could not be saved in this browser.";
+        screen.submit.disabled = false;
         return;
     }
     screen.intake.close();
+    screen.submit.disabled = false;
     resetFilters();
     render();
     announce("Request saved as " + state.selected + ".");
 });
+
+for (const [controlName, errorId] of [["reporter", "reporter-error"], ["subject", "subject-error"], ["location", "location-error"], ["message", "message-error"]]) {
+    screen.form.elements[controlName]?.addEventListener("input", () => clearFieldError(screen.form.elements[controlName], errorId));
+}
 screen.query.addEventListener("input", render);
 screen.status.addEventListener("change", render);
 screen.priority.addEventListener("change", render);

@@ -18,10 +18,13 @@
             </div>
             <p class="local-label">Local demo · Sample requests only</p>
         </div>
-        <form id="signin-form" class="signin-form">
+        <form id="signin-form" class="signin-form" novalidate>
             <h2>Choose a demo account</h2>
-            <label>Account <select name="account" id="account-picker"></select></label>
-            <button class="primary" type="submit">Sign in</button>
+            <label for="account-picker">Account
+                <select name="account" id="account-picker" aria-describedby="account-error" required></select>
+            </label>
+            <p id="account-error" class="field-error" role="alert"></p>
+            <button class="primary" id="signin-submit" type="submit">Sign in</button>
         </form>
     </section>
 
@@ -78,15 +81,27 @@
     </div>
 
     <dialog id="intake" aria-labelledby="intake-title">
-        <form id="intake-form">
+        <form id="intake-form" novalidate>
             <div class="dialog-head">
                 <h2 id="intake-title">New request</h2>
                 <button type="button" id="close-intake" aria-label="Close new request">×</button>
             </div>
-            <label id="reporter-field">Student name <input name="reporter" maxlength="80"></label>
-            <label>Subject <input name="subject" maxlength="100" placeholder="e.g. Wi-Fi down in room 217" required></label>
-            <label>Where did this happen? <input name="location" maxlength="120" placeholder="Building or room, if applicable"></label>
-            <label>What happened? <textarea name="message" rows="5" maxlength="2400" required></textarea></label>
+            <label id="reporter-field" for="reporter-input">Student name
+                <input id="reporter-input" name="reporter" maxlength="80" aria-describedby="reporter-error">
+            </label>
+            <p id="reporter-error" class="field-error" role="alert"></p>
+            <label for="subject-input">Subject
+                <input id="subject-input" name="subject" minlength="3" maxlength="100" placeholder="e.g. Wi-Fi down in room 217" aria-describedby="subject-error" required>
+            </label>
+            <p id="subject-error" class="field-error" role="alert"></p>
+            <label for="location-input">Where did this happen?
+                <input id="location-input" name="location" maxlength="120" placeholder="Building or room, if applicable" aria-describedby="location-error">
+            </label>
+            <p id="location-error" class="field-error" role="alert"></p>
+            <label for="message-input">What happened?
+                <textarea id="message-input" name="message" rows="5" minlength="10" maxlength="2400" aria-describedby="message-error" required></textarea>
+            </label>
+            <p id="message-error" class="field-error" role="alert"></p>
             <p id="intake-error" class="error" role="alert"></p>
             <div class="button-row"><button class="primary" id="submit-intake" type="submit">Submit request</button></div>
         </form>

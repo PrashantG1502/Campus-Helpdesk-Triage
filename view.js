@@ -63,9 +63,36 @@ function labeled(labelText, control) {
     return label;
 }
 
+function setControlError(control, errorId, message) {
+    const error = control.form?.querySelector("#" + CSS.escape(errorId));
+    control.setAttribute("aria-invalid", "true");
+    control.setAttribute("aria-describedby", errorId);
+    if (error) error.textContent = message;
+}
+
+function clearControlError(control, errorId) {
+    const error = control.form?.querySelector("#" + CSS.escape(errorId));
+    control.removeAttribute("aria-invalid");
+    if (error) error.textContent = "";
+}
+
+function fieldError(errorId) {
+    const error = el("p", "", "field-error");
+    error.id = errorId;
+    error.setAttribute("role", "alert");
+    return error;
+}
+
+function labeledField(labelText, control, errorId) {
+    const label = labeled(labelText, control);
+    label.append(fieldError(errorId));
+    return label;
+}
+
 function selector(name, values, current, emptyLabel) {
     const select = el("select");
     select.name = name;
+    select.id = "triage-" + name;
     options(select, values, emptyLabel);
     select.value = current;
     return select;
@@ -136,40 +163,137 @@ function manualReview(request, onSave) {
     const { review } = request;
     const form = el("form", undefined, "review-form");
     form.setAttribute("aria-label", "Manual triage");
+    form.noValidate = true;
+
+    const category = selector("category", categoryNames, review.category, "Choose category");
+    const priority = selector("priority", availablePriorities, review.priority, "Choose priority");
+    const team = selector("team", teams, review.team, "Unassigned");
+    const status = selector("status", statuses, review.status);
+    for (const control of [category, priority, team, status]) control.required = true;
+
     const grid = el("div", undefined, "review-fields");
     grid.append(
-        labeled("Category", selector("category", categoryNames, review.category, "Choose category")),
-        labeled("Priority", selector("priority", availablePriorities, review.priority, "Choose priority")),
-        labeled("Assign to team", selector("team", teams, review.team, "Unassigned")),
-        labeled("Status", selector("status", statuses, review.status)),
+        labeledField("Category", category, "triage-category-error"),
+        labeledField("Priority", priority, "triage-priority-error"),
+        labeledField("Assign to team", team, "triage-team-error"),
+        labeledField("Status", status, "triage-status-error"),
     );
+
     const handoff = el("textarea");
+    handoff.id = "triage-handoff";
     handoff.name = "handoff";
     handoff.value = review.handoff;
     handoff.maxLength = 600;
     handoff.rows = 2;
     handoff.placeholder = "Tell the receiving team what to check or do.";
-    form.append(el("h3", "Manual triage"), grid, labeled("Team handoff", handoff), submitButton("Save triage"));
-    form.addEventListener("submit", event => {
+    handoff.setAttribute("aria-describedby", "triage-handoff-error");
+
+    const handoffLabel = labeled("Team handoff", handoff);
+    handoffLabel.append(fieldError("triage-handoff-error"));
+    form.append(el("h3", "Manual triage"), grid, handoffLabel, submitButton("Save triage"));
+
+    const clearOnChange = [
+        [category, "triage-category-error"],
+        [priority, "triage-priority-error"],
+        [team, "triage-team-error"],
+        [status, "triage-status-error"],
+        [handoff, "triage-handoff-error"],
+    ];
+    for (const [control, errorId] of clearOnChange) {
+        control.addEventListener(control.tagName === "SELECT" ? "change" : "input", () => clearControlError(control, errorId));
+    }
+
+    form.addEventListener("submit", async event => {
         event.preventDefault();
-        onSave(Object.fromEntries(new FormData(form)));
+        const values = Object.fromEntries(new FormData(form));
+        let firstInvalid = null;
+
+        clearControlError(category, "triage-category-error");
+        clearControlError(priority, "triage-priority-error");
+        clearControlError(team, "triage-team-error");
+        clearControlError(status, "triage-status-error");
+        clearControlError(handoff, "triage-handoff-error");
+
+        if (!Object.hasOwn(categoryNames, values.category)) {
+            setControlError(category, "triage-category-error", "Choose a category.");
+            firstInvalid ??= category;
+        }
+        if (!Object.hasOwn(availablePriorities, values.priority)) {
+            setControlError(priority, "triage-priority-error", "Choose a priority.");
+            firstInvalid ??= priority;
+        }
+        if (!Object.hasOwn(teams, values.team)) {
+            setControlError(team, "triage-team-error", "Choose an assigned team.");
+            firstInvalid ??= team;
+        }
+        if (!Object.hasOwn(statuses, values.status)) {
+            setControlError(status, "triage-status-error", "Choose a status.");
+            firstInvalid ??= status;
+        }
+
+        const handoffText = String(values.handoff || "").trim();
+        if (values.status === "assigned" && !handoffText) {
+            setControlError(handoff, "triage-handoff-error", "Write a handoff before assigning this request.");
+            firstInvalid ??= handoff;
+        } else if (handoffText.length > 600) {
+            setControlError(handoff, "triage-handoff-error", "Handoff must be 600 characters or fewer.");
+            firstInvalid ??= handoff;
+        }
+
+        if (firstInvalid) {
+            firstInvalid.focus();
+            return;
+        }
+
+        const button = form.querySelector("button[type=submit]");
+        button.disabled = true;
+        try {
+            await onSave(values);
+        } finally {
+            button.disabled = false;
+        }
     });
     return form;
 }
 
 function updateComposer(onSend) {
     const form = el("form", undefined, "reply-form");
+    form.noValidate = true;
     const reply = el("textarea");
+    reply.id = "reply-text";
     reply.name = "reply";
+    reply.minLength = 1;
     reply.maxLength = 1200;
     reply.rows = 3;
     reply.required = true;
     reply.placeholder = "Tell the student what happens next.";
-    form.append(labeled("Reply to student", reply), submitButton("Send update"));
-    form.addEventListener("submit", event => {
+    reply.setAttribute("aria-describedby", "reply-error");
+    form.append(labeled("Reply to student", reply), fieldError("reply-error"), submitButton("Send update"));
+
+    reply.addEventListener("input", () => clearControlError(reply, "reply-error"));
+    form.addEventListener("submit", async event => {
         event.preventDefault();
+        clearControlError(reply, "reply-error");
         const text = reply.value.trim();
-        if (text) onSend(text);
+        if (!text) {
+            setControlError(reply, "reply-error", "Enter an update before sending.");
+            reply.focus();
+            return;
+        }
+        if (text.length > 1200) {
+            setControlError(reply, "reply-error", "Update must be 1200 characters or fewer.");
+            reply.focus();
+            return;
+        }
+
+        const button = form.querySelector("button[type=submit]");
+        button.disabled = true;
+        try {
+            await onSend(text);
+            reply.value = "";
+        } finally {
+            button.disabled = false;
+        }
     });
     return { form, reply };
 }

@@ -146,6 +146,9 @@ dialog form { display: grid; gap: .85rem; }
 .dialog-head { display: flex; justify-content: space-between; gap: .6rem; align-items: center; }
 .button-row { display: flex; justify-content: end; }
 .error { color: var(--error); font-size: .87rem; }
+.field-error { color: var(--error); font-size: .82rem; min-height: 0; }
+.field-error:empty { display: none; }
+[aria-invalid="true"] { border-color: var(--error); }
 @media (max-width: 930px) {
     .shell { grid-template-columns: 1fr; }
     .rail { position: relative; height: auto; min-height: 0; flex-direction: row; flex-wrap: wrap; gap: .55rem 1rem; align-items: center; border-right: 0; border-bottom: 1px solid var(--line); }
