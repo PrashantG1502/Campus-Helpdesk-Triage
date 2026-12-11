@@ -1,112 +1,348 @@
-# Campus Helpdesk UI Design
+# Student Portal and Campus Helpdesk UI Design System
 
-This document records the current interface based on the source. Recommendations are separated from existing behavior; the interface has not been redesigned.
+This document is the finalized visual and interaction reference for the Student Portal. It combines verified existing Campus Helpdesk behavior with proposed design requirements for future pages.
 
-## 1. Design goals
+## Status labels
 
-**INFERRED from the interface and [DEVLOG.md](../DEVLOG.md):** Keep student reporting simple, let staff review the original request beside triage controls, and make the responsible team and handoff visible. The interface is labelled as a local sample-data demo in [index.html](../index.html), not as a production service.
+- **VERIFIED:** Present in the inspected source and code behavior.
+- **PROPOSED:** Required design direction, but not evidence that the page or implementation exists.
+- **PLANNED:** A documented requirement that needs implementation work.
 
-## 2. Roles and current access
+## 1. Project Overview
 
-| Role | Current interface access |
-| --- | --- |
-| Student demo accounts | See requests whose `studentId` matches the selected account; search and filter by status; submit a request; see its status, assigned team, and updates. The priority filter and staff review controls are hidden. |
-| Staff demo account | See all requests; search and filter by status and priority; log a request for a named reporter; generate a draft; edit and save triage; send student updates. |
+The project is a Student Portal that includes a Campus Helpdesk module.
 
-**VERIFIED:** Roles are selected from fixed demo accounts in [store.js](../store.js). Visibility and staff-only controls are selected in [desk.js](../desk.js) and [view.js](../view.js). This is client-side demo role selection, not authenticated production access. Student ownership depends on matching the stored `studentId`.
+The design must be:
 
-## 3. Screen, panel, form, and navigation inventory
+- Simple and clean.
+- Modern without decorative excess.
+- Easy for students to navigate.
+- Consistent across every page.
+- Responsive across desktop, tablet, and mobile.
+- Focused on usability, not visual effects.
 
-| Screen/panel | Current contents and behavior | Source |
+**PROPOSED:** The entire portal should feel like one product, with a shared shell, typography, controls, spacing, status language, and feedback patterns.
+
+## 2. Official Colour Palette
+
+These four colours are the only approved base palette:
+
+| Colour | Hex | Use |
 | --- | --- | --- |
-| Sign-in | Introductory copy, demo-account selector, and Sign in form. | [index.html](../index.html), [desk.js](../desk.js) |
-| Workspace rail | Requests and New request/Log a message buttons; current account and Sign out. | [index.html](../index.html), [desk.js](../desk.js) |
-| Page header | Role-specific heading/description and a second intake button. | [index.html](../index.html), [desk.js](../desk.js) |
-| Filters | Search and status for both roles; priority for staff. | [index.html](../index.html), [desk.js](../desk.js) |
-| Request list | Request count and selectable request rows. | [index.html](../index.html), `renderList()` in [view.js](../view.js) |
-| Selected-request panel | Original report, status, staff review/reply controls or student assignment summary, and update history. | [index.html](../index.html), `renderTicket()` in [view.js](../view.js) |
-| Intake dialog | Student name for staff intake, subject, location, message, error text, and submit/close controls. | [index.html](../index.html), `openIntake()` in [desk.js](../desk.js) |
+| Pure White | `#FFFFFF` | Main page backgrounds and content surfaces |
+| Medium Blue | `#3474B9` | Primary actions, active navigation, important links |
+| Light Grey | `#E9EDF2` | Card backgrounds, borders, dividers, secondary sections |
+| Charcoal | `#303945` | Main text, headings, labels |
 
-The Requests navigation button resets filters and rerenders the same workspace; New request opens the intake dialog. These controls do not navigate to separate routes.
+### Strict restrictions
 
-## 4. UI components and responsibilities
+- No purple.
+- No powder blue.
+- No cream or off-white base colours.
+- No dull navy or unrelated decorative colours.
+- No gradients.
+- Use no more than small functional accents for success, warning, or error feedback.
+- Do not add decorative background shapes or decorative shadows.
 
-- `options()` populates account and filter selectors in [view.js](../view.js).
-- `renderList()` creates request buttons and status/priority badges.
-- `renderTicket()` composes the selected report and its role-dependent controls.
-- `assistant()` presents the generated draft and the Use draft action.
-- `manualReview()` creates category, priority, team, status, and handoff fields.
-- `updateComposer()` creates the staff reply form; `history()` displays saved updates.
-- `el()` creates DOM nodes and assigns user-facing content through `textContent`.
-- `announce()` in [desk.js](../desk.js) writes to the shared status notice; `render()` selects visible and selected requests and supplies callbacks to `renderTicket()`.
+**VERIFIED:** The existing stylesheet currently uses older colours such as `#212820`, `#263f34`, `#f3f1e9`, and `#fffef9`. These are retained only as existing implementation colours and must be replaced when the Student Portal design is implemented.
 
-**VERIFIED wiring, not end-to-end proof:** Source handlers connect the visible forms and buttons to callbacks in [desk.js](../desk.js) and [view.js](../view.js). A source inspection alone does not establish that each save flow succeeds in every browser/storage condition.
+## 3. Design Goals
 
-## 5. Request list and selected-request layout
+- Keep navigation simple and predictable.
+- Establish clear page, section, and card hierarchy.
+- Use consistent spacing and alignment.
+- Use readable sans-serif typography.
+- Keep button, input, card, table, dialog, and badge styles consistent.
+- Make forms short, clear, and easy to validate.
+- Keep dashboards and pages free of unnecessary visual clutter.
 
-**VERIFIED:** On wide screens, `.desk-grid` places the request list on the left and selected details on the right. The request list has its own vertical scrolling limit. Rows show an ID and sender for staff, or ID and received time for students, plus subject and status; staff also see a priority badge when one exists. The detail panel shows the original report and, for staff, review and reply controls. For students, a team is shown when assigned; the team handoff is not shown in the student view.
+## 4. Overall Layout
 
-The list/detail layout and row contents are implemented in [desk.css](../desk.css) and `renderList()`/`renderTicket()` in [view.js](../view.js).
+### Sidebar
 
-## 6. AI draft and manual triage interface
+**PROPOSED:**
 
-**Current (VERIFIED):** Staff see a “Triage assistant” panel with a Generate AI draft button, a status/result area, and a Use draft action when a recommendation exists. The draft is displayed separately from the editable manual triage form. Applying it fills supported review fields and the reply box; staff still need to save triage or send the reply separately.
+- Use a fixed or collapsible portal sidebar on desktop.
+- Keep labels short and recognizable.
+- Pair navigation labels with familiar, consistent icons.
+- Use Medium Blue for the active navigation item.
+- Separate secondary actions, account actions, and primary navigation clearly.
+- Preserve the same sidebar width, icon size, and spacing across pages.
 
-The label “Generate AI draft” does not mean a real AI service is connected: `suggestTriage()` in [ai.js](../ai.js) currently uses local rules. The draft UI and fallback/error copy are in `assistant()` in [view.js](../view.js). The manual review fields are created in `manualReview()` in [view.js](../view.js).
+**VERIFIED:** The current Helpdesk workspace uses a left rail containing Requests, New request/Log a message, account identity, and Sign out. The current implementation is in [index.html](../index.html) and [desk.js](../desk.js).
 
-## 7. Form validation and user feedback
+### Top Navigation
 
-- Sign-in uses a fixed selector; the selected account is checked in [desk.js](../desk.js).
-- Intake subject and message have native `required` attributes in [index.html](../index.html). The submit handler also checks trimmed values and requires a reporter for staff intake in [desk.js](../desk.js).
-- Intake validation and save failures appear in `#intake-error` (`role="alert"`); successful intake displays the new request ID in the shared notice.
-- The reply textarea is required and the submit handler ignores blank trimmed text in `updateComposer()` in [view.js](../view.js).
-- Manual triage has no required category/priority/team controls in [view.js](../view.js). The [desk.js](../desk.js) callback blocks status `assigned` only when team or handoff is missing.
-- Successful triage/reply and save failures use the shared `#notice` (`role="status"`). Assignment validation also writes there. AI generation reports preparation, success, fallback, and error messages in its result region.
+**PROPOSED:**
 
-## 8. Loading, empty, success, and error states
+- Show the portal name or current page title.
+- Keep profile, account, notification, and sign-out actions compact.
+- Do not duplicate sidebar navigation unless it improves mobile navigation.
+- Keep page actions near the page heading or in the header.
 
-| State | Current behavior |
+### Main Content
+
+**PROPOSED:**
+
+- Start with one clear page heading.
+- Use concise supporting text only when it helps the current task.
+- Organize repeated content in consistently styled cards or tables.
+- Use predictable spacing between headings, controls, filters, cards, and footers.
+- Avoid oversized decorative banners or hero areas.
+
+## 5. Typography
+
+- Use a clean sans-serif font.
+- Use page titles for the highest hierarchy.
+- Use section headings for major content groups.
+- Use labels for form fields and controls.
+- Use smaller body text only where it remains readable.
+- Use consistent font weights and line height.
+- Do not use decorative, script, or display fonts.
+
+**PROPOSED typography scale:**
+
+| Text role | Guidance |
 | --- | --- |
-| Loading | No initial sample-data loading indicator. The AI button temporarily says “Preparing a draft…” and is disabled during generation. |
-| Empty | `renderList()` shows “No requests match this view.” `renderTicket()` prompts to select a request if none is present. `history()` says no updates have been sent. |
-| Success | Shared notice reports request saved, triage saved, or update sent. AI draft generation displays a review prompt. |
-| Error | Sample-data load failure is announced after a workspace opens. Intake validation/save errors use the dialog alert. Assignment validation and local save failures use the shared notice. AI failure offers manual triage as fallback. |
+| Page title | Large, bold, clear, no excessive letter spacing |
+| Section heading | Medium, bold, visually distinct from body text |
+| Card title | Medium or small, bold |
+| Label | Small, clear, placed consistently above or beside controls |
+| Body | Normal weight with readable line height |
+| Helper/error text | Compact, placed beside or immediately below the relevant field |
 
-**Missing or incomplete (VERIFIED):** There is no initial loading state for sample requests, no distinct “no requests exist yet” message versus filtered-empty results, and no field-specific validation feedback for incomplete triage.
+**VERIFIED:** The current stylesheet uses `"Segoe UI", system-ui, sans-serif` for body text and Georgia for large headings, but this is existing behavior, not the finalized Student Portal typography direction.
 
-## 9. Visual system and responsive behavior
+## 6. Reusable UI Components
 
-**VERIFIED from [desk.css](../desk.css):**
+### Buttons
 
-- Colors are defined in `:root`: ink `#212820`, muted `#515b50`, paper `#f3f1e9`, surface `#fffef9`, line `#d9dbce`, evergreen `#263f34`, and accent `#88402c`. Other component colors are declared directly in the stylesheet.
-- Body text uses `"Segoe UI", system-ui, sans-serif`; top-level headings use Georgia. Base font size is `16px` and body line-height is `1.45`.
-- Spacing and some type sizes use `rem`, `clamp()`, and grid/flex gaps. Buttons and form controls have borders, padding, and rounded corners.
-- At widths up to `930px`, the rail becomes a wrapping horizontal row and the workspace becomes one column. At widths up to `650px`, sign-in and request details stack, filters use two columns, and the request list gets a shorter scroll area.
-- Contrast ratios have not been measured in this repository; color declarations alone do not verify accessibility contrast.
+- **Primary:** Medium Blue background, Pure White text, used for the main action on a screen or form.
+- **Secondary:** Pure White or Light Grey background, Charcoal text, Medium Blue border or link styling when appropriate.
+- Use consistent height, padding, border radius, and label capitalization.
+- Keep destructive actions visually limited and never use the primary palette for an accidental destructive action.
+- Disable submit actions while an operation is pending and provide accessible pending text.
 
-## 10. Accessibility considerations
+**VERIFIED:** The current app has primary/secondary-style buttons and submit buttons in [index.html](../index.html), [view.js](../view.js), and [desk.css](../desk.css).
 
-**Present (VERIFIED):** `index.html` uses a document language, headings, `main`, `nav`, named sections, native forms and labels, and a native `<dialog>` with a labelled heading. The skip link targets `#main`. Generated form fields are wrapped in labels. The AI result uses `role="status"`; intake errors use `role="alert"`. Buttons and native form controls support keyboard interaction. [desk.css](../desk.css) defines a visible `:focus-visible` outline, and `select()` in [desk.js](../desk.js) returns focus to the selected request button after rerendering.
+### Inputs and forms
 
-**Limitations:** The skip link target is inside the initially hidden workspace, so it is not a useful destination before sign-in. The request list is a `div` of buttons rather than list markup. Selected-ticket changes do not have a dedicated live announcement region. Contrast has not been tested with a contrast checker or assistive technology.
+- Use Charcoal labels and Pure White input surfaces.
+- Use Light Grey borders and Medium Blue focus indicators.
+- Keep labels persistent; placeholders supplement rather than replace labels.
+- Show validation text next to the affected field where possible.
+- Use native inputs, selects, textareas, and dialog elements where practical.
+- Maintain consistent error, helper, and required-field presentation.
 
-## 11. Verified design issues
+**VERIFIED:** The Helpdesk intake dialog has subject, location, and message fields with native validation attributes in [index.html](../index.html). The submit handler trims and validates required values in [desk.js](../desk.js).
 
-| Issue | Evidence and impact | Minimal fix |
+### Cards
+
+- Use Pure White content surfaces or Light Grey secondary surfaces where appropriate.
+- Use thin Light Grey borders instead of excessive shadows.
+- Keep card padding consistent and content hierarchy clear.
+- Use cards only for grouped, repeated, or operational information.
+- Do not place cards inside cards.
+
+### Tables
+
+- Use Charcoal text, Light Grey headers/dividers, and sufficient row spacing.
+- Keep column names clear and aligned.
+- Use responsive behavior instead of horizontal page overflow.
+- Provide mobile alternatives such as stacked rows or scroll-contained tables when needed.
+
+### Sidebar navigation
+
+- Use clear labels, familiar icons, and a Medium Blue active state.
+- Keep hover and focus states visibly distinct.
+- Do not change navigation styling from page to page.
+
+### Status badges
+
+- Use text plus a visible status indicator or badge.
+- Keep status names short and consistent.
+- Functional warning, error, and success colours may be added sparingly, but do not replace the base Student Portal palette.
+- Never communicate status by colour alone.
+
+### Modals and dialogs
+
+- Use a clear title and short description where needed.
+- Include visible close and submit actions.
+- Trap keyboard focus and restore it after closing.
+- Use a labelled heading and `aria-labelledby` or an equivalent accessible name.
+- Do not use a modal for content that can remain on a normal page.
+
+**VERIFIED:** The current Helpdesk uses a native `<dialog>` for complaint intake in [index.html](../index.html).
+
+### Loading, empty, success, and error states
+
+- Loading: use short text or a restrained indicator and disable the repeated action.
+- Empty: explain whether there is truly no data or no matches for filters.
+- Success: use a short confirmation with status announcement.
+- Error: identify what failed and provide the next valid action.
+- Keep feedback in the relevant page, dialog, or status region.
+
+**VERIFIED:** The current app uses shared notices, dialog alert text, AI result text, empty-request copy, and temporary AI button text. It does not currently provide a complete loading-state system.
+
+## 7. Student Portal Pages
+
+The following pages are **PROPOSED** visual requirements until source implementation verifies them:
+
+| Page | Proposed design requirement |
+| --- | --- |
+| Student Login | Simple Pure White form surface, clear college/student identity fields, Medium Blue primary action, concise recovery action, and clear validation feedback. |
+| Dashboard | A clear summary view with concise cards or tables for the student’s most relevant information, no decorative clutter. |
+| Attendance | Readable attendance summaries and a table or chart that remains clear on smaller screens. |
+| Timetable | Structured time-based table or list with consistent labels and no horizontal overflow. |
+| Courses | Organized course cards or tables with clear course names, sections, and navigation. |
+| Assignments | Assignment lists with status and due information, clear sorting/filtering, and readable actions. |
+| Results and Grades | Well-labelled grade tables or cards with consistent status and semester organization. |
+| Fee Details | Clear amount, payment, due-date, and status information with plain labels and a restrained primary action. |
+| Campus Helpdesk | Student complaint form, request list, filters, selected details, status history, and staff triage controls where authorized. |
+| Notices | Ordered notice list or cards with title, date, category/status, and clear detail navigation. |
+| Profile and Settings | Organized account information and settings sections with clear save/cancel actions. |
+
+**Not verified:** Attendance, timetable, courses, assignments, results, fees, general notices, and profile/settings pages are not established in the inspected source. Their presence here is a design requirement only.
+
+## 8. Campus Helpdesk Design Requirements
+
+### Existing verified functionality
+
+**VERIFIED in the current source:**
+
+- Students can open an intake dialog and submit subject, location, and message data in the local demo.
+- Staff and student demo roles have separate request views.
+- Staff can search, filter, open details, edit triage fields, and send updates.
+- The request list and selected-ticket layout use a split grid on wide screens.
+- The assistant panel generates a draft that staff can copy into editable review fields.
+- `suggestTriage()` is a local keyword-rule function, not an external AI service.
+- Staff can manually save category, priority, team, status, and handoff.
+- Students can see status, assigned team, and update history; staff see the triage and reply tools.
+- Shared notices and inline dialog errors provide success and validation feedback.
+
+This demo role selection is **not production authentication**. It uses fixed demo accounts and browser storage rather than verified Supabase identities.
+
+### Final visual requirements
+
+- Present complaint subject and status prominently.
+- Keep original complaint text visually separate from staff triage and updates.
+- Use one consistent status-badge component.
+- Put search and filters on a compact row or stacked controls on mobile.
+- Keep the request list scroll-contained on desktop and vertically usable on tablet/mobile.
+- Show selected request details clearly without cards nested inside cards.
+- Use the primary Medium Blue action for the most important intake or save action.
+- Keep AI draft content visually distinct but clearly labelled as a suggestion.
+- Allow staff to edit every proposed triage field before saving.
+- Keep manual review and assignment available independently of AI draft generation.
+- Show team assignment, handoff, status, and update history in clear labels.
+- Preserve the original request beside triage controls on sufficiently wide screens.
+- Keep validation errors close to the action or field that caused them.
+
+### Helpdesk states
+
+| State | Design requirement |
+| --- | --- |
+| Loading | Show a compact loading state for complaint data and draft generation. |
+| Empty list | Distinguish zero owned/available requests from zero filtered matches. |
+| Empty details | Prompt staff or a student to select a request. |
+| Validation error | Use clear text, `role="alert"`, and focus the first invalid field when practical. |
+| Success | Use a concise status notice and update the relevant list/detail view. |
+| AI draft | Label as staff-reviewable local suggestion; never present it as an approved or external AI decision. |
+
+## 9. Responsive Design
+
+### Desktop
+
+- Show the sidebar navigation.
+- Use a spacious main content area.
+- Organize tables, cards, filters, and detail panels into stable grid columns.
+- Avoid unnecessary wrapping or hidden primary actions.
+
+### Tablet
+
+- Adapt navigation to a compact sidebar or horizontal navigation pattern.
+- Reduce content and card spacing modestly.
+- Keep the Helpdesk list/detail experience usable without horizontal overflow.
+- Preserve readable form labels and table values.
+
+### Mobile
+
+- Use compact navigation that does not cover content.
+- Stack cards, sections, and Helpdesk detail panels vertically.
+- Stack form fields and primary/secondary actions.
+- Convert wide tables to scroll-contained tables or stacked records.
+- Keep text, controls, status badges, and modal actions within the viewport.
+
+**VERIFIED:** The existing responsive CSS switches the rail and workspace layout at `930px` and further stacks sign-in, filters, and Helpdesk detail content at `650px` in [desk.css](../desk.css).
+
+## 10. Accessibility
+
+- Use semantic HTML and a single clear page heading hierarchy.
+- Use persistent, visible form labels.
+- Ensure every interactive control is keyboard reachable.
+- Provide a visible Medium Blue or contrasting focus indicator.
+- Do not communicate status only by colour; include text.
+- Place clear validation messages next to the relevant control.
+- Use native or properly implemented accessible dialogs.
+- Use `role="status"` for non-interrupting feedback and `role="alert"` for immediate validation errors.
+- Announce selected ticket or page changes when a rerender could otherwise be unclear.
+- Verify contrast for Charcoal text, Medium Blue actions, Light Grey surfaces, and functional accents.
+
+**VERIFIED:** Existing [index.html](../index.html) includes document language, headings, main/navigation landmarks, native forms, and a labelled dialog. [desk.css](../desk.css) defines keyboard focus styling.
+
+**LIMITATION:** Contrast ratios, screen-reader behavior, and list semantics have not been verified in source tests.
+
+## 11. Strict Design Restrictions
+
+- No purple.
+- No gradients.
+- No cream, off-white, powder blue, or dull navy as base surfaces.
+- No unnecessary or unrelated colour combinations.
+- No excessive shadows.
+- No decorative or large ambient animations.
+- No cluttered dashboards.
+- No oversized decorative elements or hero graphics.
+- No inconsistent card, button, badge, or dialog styles.
+- No unnecessary UI components.
+- No style that creates a different visual system on each portal page.
+
+Functional success, warning, and error colours are permitted only when needed and must not be introduced as decorative palette additions.
+
+## 12. Implementation Guidelines
+
+- Inspect the existing source before implementation.
+- Preserve existing Helpdesk functionality, data flow, and user workflows.
+- Reuse existing components where practical rather than rebuilding unrelated surfaces.
+- Introduce shared layout and component styles only when they remove duplication.
+- Keep HTML organized and semantic.
+- Keep CSS organized by layout, reusable components, and page-specific overrides.
+- Keep JavaScript behavior separate from visual styling.
+- Do not add a production authentication or backend feature unless it is actually implemented and tested.
+- Test desktop, tablet, and mobile layouts.
+- Verify login, navigation, forms, dialogs, buttons, filters, triage, and reply actions after any UI change.
+- Treat this document as the design reference for future Student Portal UI work.
+
+## 13. Current-to-Proposed Summary
+
+| Area | Verified current implementation | Proposed finalized design |
 | --- | --- | --- |
-| Skip link points into a hidden workspace before sign-in. | `#main` is inside `#workspace[hidden]` in [index.html](../index.html); the skip link is visible on the sign-in screen. | Make the skip destination available in the active screen, or hide/retarget the link until the workspace is shown. |
-| No sample-data loading state. | `readSeed()` is awaited in [desk.js](../desk.js), but the request list has no pending indicator; a quick sign-in can initially look like an empty queue. | Show a concise loading message until seed loading settles. |
-| Filtered-empty and truly empty queues share the same copy. | `renderList()` in [view.js](../view.js) uses “No requests match this view” whenever its input array is empty. | Use distinct copy for zero owned requests versus filters with no matches. |
-| Triage fields can be left incomplete. | `manualReview()` in [view.js](../view.js) has no required category/priority controls; `render()` in [desk.js](../desk.js) checks only team and handoff for Assigned. | Show field-level feedback and validate the challenge-required assignment fields before assigning. |
-| Ticket-list semantics and detail announcements are limited. | The list container is a `div` in [index.html](../index.html), and `renderTicket()` replaces detail content without a live region. | Add appropriate list semantics and announce selected-ticket changes where assistive technology needs them. |
-| Contrast and screen-reader behavior have not been verified. | [desk.css](../desk.css) declares colors/focus styles, but no accessibility test configuration or results are present. | Verify key text/control combinations and manually test keyboard and screen-reader flows. |
+| Authentication | The current source uses demo-account role selection and browser storage. | Production-ready identity and account actions may be redesigned only after real authentication is implemented. |
+| Portal navigation | Helpdesk rail/navigation is a local demo workspace. | Reusable Student Portal sidebar/top-navigation shell with consistent active states. |
+| Helpdesk | Request list, details, intake dialog, triage, AI draft, manual review, and update history exist in source. | Apply the official palette, typography, component, responsive, and accessibility standards. |
+| Attendance and academic pages | Not present in the inspected source. | Design only; do not claim implementation. |
+| External AI | Not connected; `suggestTriage()` uses local rules. | Keep draft behaviour human-reviewed; implement external AI only through an approved backend and documented provider contract. |
 
-## 12. Minimal design fixes for current workflows
+## 14. Final Verification
 
-Recommended, without changing the overall layout or adding screens:
+Before implementation or release, verify:
 
-1. Make skip navigation valid for the currently visible screen.
-2. Distinguish sample loading, no owned requests, and filters with zero matches.
-3. Give triage validation clear field-level feedback and focus an error or the first invalid field.
-4. Provide list semantics and a clear announcement when the selected request changes.
-5. Verify contrast and keyboard/dialog behavior at the documented responsive widths.
+- Pure White is `#FFFFFF`.
+- Medium Blue is `#3474B9`.
+- Light Grey is `#E9EDF2`.
+- Charcoal is `#303945`.
+- No purple or gradients were introduced.
+- Existing Helpdesk behavior remains intact.
+- New pages do not claim functionality that is not implemented.
+- Dialog, table, card, button, and navigation styles are consistent.
+- Desktop, tablet, and mobile layouts do not overflow or hide primary actions.
+- Keyboard and assistive-technology behavior is tested.
