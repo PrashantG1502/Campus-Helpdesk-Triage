@@ -1,11 +1,16 @@
 import {
     accounts, allRequests, availablePriorities, readSeed, saveReview, sendUpdate, statuses, submitRequest,
 } from "./store.js";
+import { getProfile, hasSupabaseConfig, signIn, signOut, signUpStudent, requestPasswordReset } from "./auth.js";
+import { listComplaints, saveComplaintReview, sendComplaintUpdate, submitComplaint } from "./backend.js";
 import { options, renderList, renderTicket } from "./view.js";
 
 const byId = id => document.getElementById(id);
 const screen = {
-    signin: byId("signin"), signinForm: byId("signin-form"), picker: byId("account-picker"),
+    signin: byId("signin"), signinForm: byId("signin-form"),
+    authTitle: byId("auth-title"), authSubmit: byId("auth-submit"), authError: byId("auth-error"),
+    nameField: byId("name-field"), enrollmentField: byId("enrollment-field"),
+    emailField: byId("email-field"), passwordField: byId("password-field"),
     workspace: byId("workspace"), title: byId("page-title"), description: byId("page-description"),
     name: byId("account-name"), role: byId("account-role"), notice: byId("notice"),
     query: byId("query"), status: byId("status-filter"), priority: byId("priority-filter"),
@@ -16,11 +21,10 @@ const screen = {
     newButton: byId("new-request"), intakeNav: byId("intake-nav"),
 };
 
-const state = { actor: null, selected: null, seed: [], seedError: false };
+const state = { actor: null, selected: null, seed: [], requests: [], seedError: false, backend: hasSupabaseConfig() };
 const sessionKey = "campus-helpdesk-demo-account";
-const isStaff = () => state.actor?.role === "Staff";
+const isStaff = () => ["Staff", "staff", "admin"].includes(state.actor?.role);
 
-options(screen.picker, Object.fromEntries(accounts.map(account => [account.id, account.label])));
 options(screen.status, statuses, "All statuses");
 options(screen.priority, availablePriorities, "All priorities");
 
@@ -40,11 +44,12 @@ function resetFilters() {
     screen.priority.value = "";
 }
 
-function write(change, notice) {
+async function write(change, notice) {
     try {
-        change();
-    } catch {
-        announce("The change could not be saved in this browser.");
+        await change();
+        if (state.backend) state.requests = await listComplaints();
+    } catch (error) {
+        announce(error?.message || "The change could not be saved.");
         return false;
     }
     render();
@@ -55,7 +60,9 @@ function write(change, notice) {
 function render() {
     if (!state.actor) return;
     const staff = isStaff();
-    const owned = allRequests(state.seed).filter(request => staff || request.studentId === state.actor.id);
+    const owned = state.backend
+        ? state.requests
+        : allRequests(state.seed).filter(request => staff || request.studentId === state.actor.id);
     const query = screen.query.value.trim().toLowerCase();
     const visible = owned.filter(request => {
         const searchable = [request.id, request.subject, request.text, staff ? request.sender : ""].join(" ").toLowerCase();
@@ -72,18 +79,26 @@ function render() {
             announce("Choose a team and write a handoff before assigning this request.");
             return;
         }
-        write(() => saveReview(selected.id, changes, state.actor), "Triage saved.");
+        if (state.backend) {
+            write(async () => saveComplaintReview(selected.id, changes, state.actor), "Triage saved.");
+        } else {
+            write(() => saveReview(selected.id, changes, state.actor), "Triage saved.");
+        }
     }, text => {
-        write(() => sendUpdate(selected.id, text, state.actor), "Update sent to the student.");
+        if (state.backend) {
+            write(async () => sendComplaintUpdate(selected.id, text, state.actor), "Update sent to the student.");
+        } else {
+            write(() => sendUpdate(selected.id, text, state.actor), "Update sent to the student.");
+        }
     });
 }
 
-function openWorkspace(account) {
+async function openWorkspace(account) {
     state.actor = account;
     state.selected = null;
     screen.signin.hidden = true;
     screen.workspace.hidden = false;
-    screen.name.textContent = account.name;
+    screen.name.textContent = account.display_name || account.name;
     screen.role.textContent = account.role;
     screen.title.textContent = isStaff() ? "Service desk" : "My requests";
     screen.description.textContent = isStaff()
@@ -94,6 +109,13 @@ function openWorkspace(account) {
     screen.intakeNav.textContent = action;
     screen.priorityField.hidden = !isStaff();
     resetFilters();
+    if (state.backend) {
+        try {
+            state.requests = await listComplaints();
+        } catch (error) {
+            announce(error?.message || "Requests could not be loaded.");
+        }
+    }
     render();
     announce(state.seedError ? "Sample requests could not be loaded." : "");
 }
@@ -109,14 +131,52 @@ function openIntake() {
     screen.intake.showModal();
 }
 
-screen.signinForm.addEventListener("submit", event => {
+let authMode = "signin";
+
+function setAuthMode(mode) {
+    authMode = mode;
+    screen.authError.textContent = "";
+    const register = mode === "register";
+    const reset = mode === "reset";
+    screen.nameField.hidden = !register;
+    screen.enrollmentField.hidden = register ? false : false;
+    screen.emailField.hidden = reset ? false : false;
+    screen.passwordField.hidden = reset;
+    screen.authTitle.textContent = register ? "Student registration" : reset ? "Reset password" : "Sign in";
+    screen.authSubmit.textContent = register ? "Register" : reset ? "Send reset email" : "Sign in";
+}
+
+screen.signinForm.addEventListener("submit", async event => {
     event.preventDefault();
-    const account = accounts.find(item => item.id === screen.picker.value);
-    if (!account) return;
-    sessionStorage.setItem(sessionKey, account.id);
-    openWorkspace(account);
+    screen.authError.textContent = "";
+    const fields = new FormData(screen.signinForm);
+    const value = key => String(fields.get(key) || "").trim();
+    try {
+        if (!state.backend) throw new Error("Supabase configuration is required. Copy supabase-config.example.js to supabase-config.js.");
+        if (authMode === "register") {
+            await signUpStudent({ displayName: value("name"), enrollmentNumber: value("enrollment"), email: value("email"), password: value("password") });
+            screen.authError.textContent = "Check your college email and confirm the registration link before signing in.";
+            return;
+        }
+        if (authMode === "reset") {
+            await requestPasswordReset(value("email"));
+            screen.authError.textContent = "If an eligible account exists, a password-reset email has been sent.";
+            return;
+        }
+        await signIn({ enrollmentNumber: value("enrollment"), email: value("email"), password: value("password") });
+        const profile = await getProfile();
+        if (!profile) throw new Error("Unable to verify the signed-in account.");
+        await openWorkspace(profile);
+    } catch (error) {
+        screen.authError.textContent = error?.message || "Authentication failed.";
+    }
 });
-byId("signout").addEventListener("click", () => {
+byId("auth-register").addEventListener("click", () => setAuthMode(authMode === "register" ? "signin" : "register"));
+byId("auth-reset").addEventListener("click", () => setAuthMode(authMode === "reset" ? "signin" : "reset"));
+byId("signout").addEventListener("click", async () => {
+    if (state.backend) {
+        try { await signOut(); } catch (error) { announce(error?.message || "Sign-out could not be completed."); }
+    }
     sessionStorage.removeItem(sessionKey);
     state.actor = null;
     state.selected = null;
@@ -124,13 +184,14 @@ byId("signout").addEventListener("click", () => {
     screen.list.replaceChildren();
     screen.workspace.hidden = true;
     screen.signin.hidden = false;
-    screen.picker.focus();
+    setAuthMode("signin");
+    screen.signinForm.elements.enrollment?.focus();
 });
 byId("requests-nav").addEventListener("click", () => { resetFilters(); render(); });
 byId("close-intake").addEventListener("click", () => screen.intake.close());
 screen.intakeNav.addEventListener("click", openIntake);
 screen.newButton.addEventListener("click", openIntake);
-screen.form.addEventListener("submit", event => {
+screen.form.addEventListener("submit", async event => {
     event.preventDefault();
     const fields = new FormData(screen.form);
     const value = key => String(fields.get(key) || "").trim();
@@ -140,9 +201,14 @@ screen.form.addEventListener("submit", event => {
         return;
     }
     try {
-        state.selected = submitRequest(values, state.actor);
-    } catch {
-        screen.intakeError.textContent = "The request could not be saved in this browser.";
+        if (state.backend) {
+            state.selected = await submitComplaint(values, state.actor);
+            state.requests = await listComplaints();
+        } else {
+            state.selected = submitRequest(values, state.actor);
+        }
+    } catch (error) {
+        screen.intakeError.textContent = error?.message || "The request could not be saved.";
         return;
     }
     screen.intake.close();
@@ -157,8 +223,14 @@ window.addEventListener("storage", event => {
     if (event.key === "campus-helpdesk-workspace-v2") render();
 });
 
-const signedIn = accounts.find(account => account.id === sessionStorage.getItem(sessionKey));
-if (signedIn) openWorkspace(signedIn);
+if (state.backend) {
+    try {
+        const profile = await getProfile();
+        if (profile) await openWorkspace(profile);
+    } catch (error) {
+        screen.authError.textContent = error?.message || "Your session could not be restored.";
+    }
+}
 try {
     state.seed = await readSeed();
     render();

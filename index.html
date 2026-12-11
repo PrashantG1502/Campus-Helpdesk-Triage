@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Campus Helpdesk</title>
     <link rel="stylesheet" href="./desk.css">
+    <script src="./supabase-config.js" onerror="this.remove()"></script>
     <script type="module" src="./desk.js"></script>
 </head>
 <body>
@@ -19,9 +20,17 @@
             <p class="local-label">Local demo · Sample requests only</p>
         </div>
         <form id="signin-form" class="signin-form">
-            <h2>Choose a demo account</h2>
-            <label>Account <select name="account" id="account-picker"></select></label>
-            <button class="primary" type="submit">Sign in</button>
+            <h2 id="auth-title">Sign in</h2>
+            <label id="name-field" hidden>Name <input name="name" maxlength="80" autocomplete="name"></label>
+            <label id="enrollment-field">Enrollment number <input name="enrollment" maxlength="40" autocomplete="username"></label>
+            <label id="email-field">College email <input name="email" type="email" maxlength="254" autocomplete="email"></label>
+            <label id="password-field">Password <input name="password" type="password" minlength="12" autocomplete="current-password"></label>
+            <p id="auth-error" class="error" role="alert"></p>
+            <button id="auth-submit" class="primary" type="submit">Sign in</button>
+            <div class="button-row">
+                <button id="auth-register" type="button">Student registration</button>
+                <button id="auth-reset" type="button">Forgot password</button>
+            </div>
         </form>
     </section>
 
