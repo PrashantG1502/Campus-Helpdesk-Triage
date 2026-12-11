@@ -67,7 +67,7 @@ export function submitRequest({ reporter, subject, location, text }, actor) {
     const id = "REQ-" + crypto.randomUUID().slice(0, 8).toUpperCase();
     const staff = actor.role === "Staff";
     const request = {
-        id, subject, location, text, sender: staff ? reporter : actor.name,
+        id, subject, location, text, category, sender: staff ? reporter : actor.name,
         studentId: staff ? (accounts.find(account => account.role === "Student" &&
             account.name.toLowerCase() === reporter.toLowerCase())?.id ?? "") : actor.id,
         channel: staff ? "Desk intake" : "Student portal",

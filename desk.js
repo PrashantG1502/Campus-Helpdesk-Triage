@@ -6,6 +6,13 @@ import {
     renderRequestDetail, emptyState,
 } from "./view.js";
 import { teams } from "./store.js";
+import {
+    getProfile, hasSupabaseConfig, signIn, signOut, signUpStudent, requestPasswordReset,
+} from "./auth.js";
+import {
+    listComplaints, saveComplaintReview, sendComplaintUpdate, submitComplaint,
+} from "./backend.js";
+import { categories } from "./rules.js";
 
 const byId = id => document.getElementById(id);
 const screen = {
@@ -16,20 +23,30 @@ const screen = {
     context: byId("topbar-context"), notice: byId("notification-dot"),
     intake: byId("intake"), intakeForm: byId("intake-form"), intakeTitle: byId("intake-title"),
     submitIntake: byId("submit-intake"), toast: byId("toast"), rail: document.querySelector(".rail"),
+    authTitle: byId("auth-title"), authSubmit: byId("auth-submit"), authError: byId("auth-error"),
+    nameField: byId("name-field"), enrollmentField: byId("enrollment-field"),
+    emailField: byId("email-field"), passwordField: byId("password-field"),
 };
 
 const state = {
-    actor: null, seed: [], seedError: false, route: "dashboard", selected: null,
+    actor: null, seed: [], requests: [], seedError: false, route: "dashboard", selected: null,
+    backend: hasSupabaseConfig(),
 };
 const sessionKey = "campus-helpdesk-demo-account";
 const notificationKey = "campus-helpdesk-read-notifications";
 const profileKey = "campus-helpdesk-profile-settings";
 
 options(screen.picker, Object.fromEntries(accounts.map(account => [account.id, account.label])), "Choose a demo account");
-
-function isStaff() {
-    return state.actor?.role === "Staff";
+options(byId("category-input"), Object.fromEntries(Object.entries(categories).map(([key, category]) => [key, category.label])), "Choose a category");
+if (!state.backend) {
+    byId("auth-fields").hidden = true;
+    byId("demo-account-field").hidden = false;
+    byId("auth-actions").hidden = true;
+} else {
+    byId("demo-account-field").hidden = true;
 }
+
+const isStaff = () => ["Staff", "staff", "admin"].includes(state.actor?.role);
 
 function initials(name) {
     return name.split(/\s+/).map(part => part[0]).join("").slice(0, 2).toUpperCase();
@@ -55,14 +72,14 @@ function clearFieldError(control, errorId) {
 }
 
 function currentRequests() {
-    const all = allRequests(state.seed);
+    const all = state.backend ? state.requests : allRequests(state.seed);
     return isStaff() ? all : all.filter(request => request.studentId === state.actor.id);
 }
 
 function navigate(route, id) {
     state.route = route;
     if (id) state.selected = id;
-    if (route !== "detail") state.selected = null;
+    else if (route !== "detail") state.selected = null;
     screen.rail.classList.remove("open");
     byId("mobile-menu").setAttribute("aria-expanded", "false");
     render();
@@ -116,6 +133,23 @@ function renderNav() {
             navItem("My profile", "profile", "profile"),
         );
     }
+}
+
+function announce(message) {
+    if (message) toast(message);
+}
+
+async function write(change, notice) {
+    try {
+        await change();
+        if (state.backend) state.requests = await listComplaints();
+    } catch (error) {
+        announce(error?.message || "The change could not be saved.");
+        return false;
+    }
+    render();
+    announce(notice);
+    return true;
 }
 
 function renderNotifications(container) {
@@ -299,7 +333,7 @@ function render() {
     screen.context.textContent = isStaff() ? "Helpdesk workspace" : "Student portal";
     const requests = currentRequests();
     if (state.route === "dashboard") {
-        renderDashboard(screen.content, allRequests(state.seed), state.actor, isStaff(), navigate, openIntake);
+        renderDashboard(screen.content, state.backend ? state.requests : allRequests(state.seed), state.actor, isStaff(), navigate, openIntake);
     } else if (state.route === "requests" || state.route === "incoming") {
         const staff = isStaff();
         screen.content.append(pageHead(staff ? "Incoming requests" : "My requests",
@@ -307,22 +341,26 @@ function render() {
             staff ? null : button("New request", openIntake, "primary")));
         renderRequestTable(screen.content, requests, staff, { open: id => navigate("detail", id) });
     } else if (state.route === "detail") {
-        const request = allRequests(state.seed).find(item => item.id === state.selected);
+        const request = requests.find(item => item.id === state.selected);
         renderRequestDetail(screen.content, request, state.actor, isStaff(), async changes => {
             try {
-                await saveReview(request.id, changes, state.actor);
+                if (state.backend) await saveComplaintReview(request.id, changes, state.actor);
+                else saveReview(request.id, changes, state.actor);
+                if (state.backend) state.requests = await listComplaints();
                 toast("Triage saved.");
                 render();
             } catch {
-                toast("The triage could not be saved in this browser.");
+                toast("The triage could not be saved.");
             }
         }, async text => {
             try {
-                await sendUpdate(request.id, text, state.actor);
+                if (state.backend) await sendComplaintUpdate(request.id, text, state.actor);
+                else sendUpdate(request.id, text, state.actor);
+                if (state.backend) state.requests = await listComplaints();
                 toast("Update sent to the student.");
                 render();
             } catch {
-                toast("The update could not be saved in this browser.");
+                toast("The update could not be saved.");
             }
         }, () => navigate(isStaff() ? "incoming" : "requests"));
     } else if (state.route === "notifications") {
@@ -337,20 +375,28 @@ function render() {
     updateNotificationDot();
 }
 
-function openWorkspace(account) {
+async function openWorkspace(account) {
     state.actor = account;
     state.route = "dashboard";
     state.selected = null;
     screen.signin.hidden = true;
     screen.workspace.hidden = false;
     document.querySelector(".skip").setAttribute("href", "#main");
-    screen.name.textContent = account.name;
+    const name = account.display_name || account.name;
+    screen.name.textContent = name;
     screen.role.textContent = account.role;
-    screen.topbarName.textContent = account.name;
-    screen.avatar.textContent = initials(account.name);
-    screen.topbarAvatar.textContent = initials(account.name);
+    screen.topbarName.textContent = name;
+    screen.avatar.textContent = initials(name);
+    screen.topbarAvatar.textContent = initials(name);
     screen.avatar.classList.add("blue");
     screen.topbarAvatar.classList.add("blue");
+    if (state.backend) {
+        try {
+            state.requests = await listComplaints();
+        } catch (error) {
+            announce(error?.message || "Requests could not be loaded.");
+        }
+    }
     render();
     if (state.seedError) toast("Sample requests could not be loaded.");
 }
@@ -370,35 +416,93 @@ function openIntake() {
     screen.intake.showModal();
 }
 
-screen.signinForm.addEventListener("submit", event => {
+let authMode = "signin";
+
+function setAuthMode(mode) {
+    authMode = mode;
+    screen.authError.textContent = "";
+    const register = mode === "register";
+    const reset = mode === "reset";
+    screen.nameField.hidden = !register;
+    screen.enrollmentField.hidden = register ? false : false;
+    screen.emailField.hidden = reset ? false : false;
+    screen.passwordField.hidden = reset;
+    screen.authTitle.textContent = register ? "Student registration" : reset ? "Reset password" : "Sign in";
+    screen.authSubmit.textContent = register ? "Register" : reset ? "Send reset email" : "Sign in";
+}
+
+screen.signinForm.addEventListener("submit", async event => {
     event.preventDefault();
-    clearFieldError(screen.picker, "account-error");
-    const account = accounts.find(item => item.id === screen.picker.value);
-    if (!account) {
-        setFieldError(screen.picker, "account-error", "Choose a demo account before signing in.");
-        screen.picker.focus();
+    screen.authError.textContent = "";
+    if (!state.backend) {
+        clearFieldError(screen.picker, "account-error");
+        const account = accounts.find(item => item.id === screen.picker.value);
+        if (!account) {
+            setFieldError(screen.picker, "account-error", "Choose a demo account before signing in.");
+            screen.picker.focus();
+            return;
+        }
+        try {
+            sessionStorage.setItem(sessionKey, account.id);
+            await openWorkspace(account);
+        } catch {
+            setFieldError(screen.picker, "account-error", "Sign-in could not be completed in this browser.");
+        }
         return;
     }
+
+    const fields = new FormData(screen.signinForm);
+    const value = key => String(fields.get(key) || "").trim();
     try {
-        sessionStorage.setItem(sessionKey, account.id);
-        openWorkspace(account);
-    } catch {
-        setFieldError(screen.picker, "account-error", "Sign-in could not be completed in this browser.");
+        if (authMode === "register") {
+            await signUpStudent({ displayName: value("name"), enrollmentNumber: value("enrollment"), email: value("email"), password: value("password") });
+            screen.authError.textContent = "Check your college email and confirm the registration link before signing in.";
+            return;
+        }
+        if (authMode === "reset") {
+            await requestPasswordReset(value("email"));
+            screen.authError.textContent = "If an eligible account exists, a password-reset email has been sent.";
+            return;
+        }
+        await signIn({ enrollmentNumber: value("enrollment"), email: value("email"), password: value("password") });
+        const profile = await getProfile();
+        if (!profile) throw new Error("Unable to verify the signed-in account.");
+        await openWorkspace(profile);
+    } catch (error) {
+        screen.authError.textContent = error?.message || "Authentication failed.";
     }
 });
 
-function signOutHandler() {
-    try { sessionStorage.removeItem(sessionKey); } catch {}
+if (state.backend) {
+    byId("auth-register").addEventListener("click", () => setAuthMode(authMode === "register" ? "signin" : "register"));
+    byId("auth-reset").addEventListener("click", () => setAuthMode(authMode === "reset" ? "signin" : "reset"));
+}
+
+byId("signout").addEventListener("click", async () => {
+    if (state.backend) {
+        try {
+            await signOut();
+        } catch (error) {
+            announce(error?.message || "Sign-out could not be completed.");
+        }
+    } else {
+        sessionStorage.removeItem(sessionKey);
+    }
     state.actor = null;
     state.selected = null;
+    state.requests = [];
+    screen.content.replaceChildren();
     screen.workspace.hidden = true;
     screen.signin.hidden = false;
     document.querySelector(".skip").setAttribute("href", "#signin-form");
-    screen.picker.value = "";
-    screen.picker.focus();
-}
+    setAuthMode("signin");
+    if (state.backend) screen.signinForm.elements.email.focus();
+    else {
+        screen.picker.value = "";
+        screen.picker.focus();
+    }
+});
 
-byId("signout").addEventListener("click", signOutHandler);
 byId("topbar-profile").addEventListener("click", () => navigate("profile"));
 byId("notification-button").addEventListener("click", () => navigate("notifications"));
 byId("close-intake").addEventListener("click", () => screen.intake.close());
@@ -408,7 +512,7 @@ byId("mobile-menu").addEventListener("click", event => {
     event.currentTarget.setAttribute("aria-expanded", String(open));
 });
 
-screen.intakeForm.addEventListener("submit", event => {
+screen.intakeForm.addEventListener("submit", async event => {
     event.preventDefault();
     const data = new FormData(screen.intakeForm);
     const value = key => String(data.get(key) || "").trim();
@@ -442,23 +546,24 @@ screen.intakeForm.addEventListener("submit", event => {
         first.focus();
         return;
     }
+
     screen.submitIntake.disabled = true;
     try {
-        const submittedId = submitRequest(values, state.actor);
-        state.selected = submittedId;
+        if (state.backend) {
+            state.selected = await submitComplaint(values, state.actor);
+            state.requests = await listComplaints();
+        } else {
+            state.selected = submitRequest(values, state.actor);
+        }
         screen.intake.close();
-        resetIntakeAndNavigate();
-        toast("Request submitted: " + submittedId);
-    } catch {
-        byId("intake-error").textContent = "The request could not be saved in this browser.";
+        navigate(isStaff() ? "incoming" : "requests", state.selected);
+        toast("Request submitted: " + state.selected);
+    } catch (error) {
+        byId("intake-error").textContent = error?.message || "The request could not be saved.";
     } finally {
         screen.submitIntake.disabled = false;
     }
 });
-
-function resetIntakeAndNavigate() {
-    navigate(isStaff() ? "incoming" : "requests", state.selected);
-}
 
 for (const [name, errorId] of [
     ["reporter", "reporter-error"], ["subject", "subject-error"], ["category", "category-error"],
@@ -472,8 +577,18 @@ window.addEventListener("storage", event => {
     if (event.key === "campus-helpdesk-workspace-v2") render();
 });
 
-const signedIn = accounts.find(account => account.id === sessionStorage.getItem(sessionKey));
-if (signedIn) openWorkspace(signedIn);
+if (state.backend) {
+    try {
+        const profile = await getProfile();
+        if (profile) await openWorkspace(profile);
+    } catch (error) {
+        screen.authError.textContent = error?.message || "Your session could not be restored.";
+    }
+} else {
+    const account = accounts.find(item => item.id === sessionStorage.getItem(sessionKey));
+    if (account) await openWorkspace(account);
+}
+
 try {
     state.seed = await readSeed();
     render();

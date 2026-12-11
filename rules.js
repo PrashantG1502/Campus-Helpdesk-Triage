@@ -26,8 +26,9 @@ function keywordHits(line, words) {
 }
 
 export function categoryFor(text) {
-    const line = firstLine(text);
-    if (!/^\S(?:.*\S)?$/.test(line)) return "other";
+    if (typeof text !== "string") return "other";
+    const line = firstLine(text.trim().toLowerCase());
+    if (!line) return "other";
     let best = "other";
     let points = 0;
     for (const [key, category] of Object.entries(categories)) {
@@ -41,8 +42,17 @@ export function categoryFor(text) {
 }
 
 export function priorityFor(text) {
-    const note = text.toLowerCase();
-    if (note.includes("urgent")) return "high";
+    if (typeof text !== "string") return "low";
+    const note = text.trim().toLowerCase();
+    if (!note) return "low";
+
+    if (/\b(?:don't think\b[^.!?]*\burgent\b|not\s+(?:really\s+)?urgent\b|no\s+(?:really\s+)?urgent\b)/.test(note)) return "low";
+
+    const urgentMatches = note.matchAll(/\burgent\b/g);
+    for (const match of urgentMatches) {
+        const preceding = note.slice(Math.max(0, match.index - 20), match.index).trim();
+        if (!/\b(?:not|no|neither|non)\b\s*$/.test(preceding)) return "high";
+    }
     if (/\b(?:stopped|can't open|doesn't open|wrong room)\b/.test(note)) return "medium";
 
     return "low";
