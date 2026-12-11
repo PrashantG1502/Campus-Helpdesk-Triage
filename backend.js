@@ -40,12 +40,14 @@ export async function listComplaints() {
   }));
 }
 
-export async function submitComplaint({ subject, location, text }, profile) {
+export async function submitComplaint({ subject, location, text, category }, profile) {
   const cleanSubject = clean(subject, 100);
   const cleanLocation = clean(location, 120);
   const cleanText = clean(text, 2400);
+  const cleanCategory = clean(category, 20);
   if (cleanSubject.length < 3 || cleanText.length < 3) throw new Error("Enter a subject and complete report.");
   if (profile.role !== "student") throw new Error("Only students can submit student complaints.");
+  if (!allowedCategories.has(cleanCategory)) throw new Error("Choose a valid request category.");
 
   const supabase = await getSupabaseClient();
   const { data, error } = await supabase
@@ -55,6 +57,7 @@ export async function submitComplaint({ subject, location, text }, profile) {
       subject: cleanSubject,
       location: cleanLocation,
       description: cleanText,
+      category: cleanCategory,
     })
     .select("reference")
     .single();
@@ -75,10 +78,12 @@ export async function saveComplaintReview(reference, changes, profile) {
 
   const teamNames = {
     network: "Network Services",
+    facilities: "Facilities & Hostel",
     residence: "Facilities & Hostel",
     accounts: "Accounts Office",
     student: "Student Services",
     lab: "Lab Support",
+    labs: "Lab Support",
     exams: "Exam Cell",
   };
   const supabase = await getSupabaseClient();
