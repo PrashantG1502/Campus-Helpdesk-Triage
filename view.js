@@ -2,344 +2,481 @@ import { categories } from "./rules.js";
 import { availablePriorities, statuses, teams } from "./store.js";
 import { suggestTriage } from "./ai.js";
 
-export function el(tag, text, className) {
-    const element = document.createElement(tag);
-    if (text !== undefined) element.textContent = text;
-    if (className) element.className = className;
-    return element;
-}
+export const el = (tag, text, className) => {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+};
+
+const dateFormat = new Intl.DateTimeFormat("en-IN", {
+    day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata",
+});
+const shortDateFormat = new Intl.DateTimeFormat("en-IN", {
+    day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata",
+});
+export const when = value => dateFormat.format(new Date(value));
+const shortWhen = value => shortDateFormat.format(new Date(value));
 
 export function options(select, values, emptyLabel) {
     select.replaceChildren();
-    for (const [key, label] of Object.entries(emptyLabel ? { "": emptyLabel, ...values } : values)) {
+    if (emptyLabel) {
+        const empty = el("option", emptyLabel);
+        empty.value = "";
+        select.append(empty);
+    }
+    for (const [key, label] of Object.entries(values)) {
         const option = el("option", label);
         option.value = key;
         select.append(option);
     }
 }
 
-const categoryNames = Object.fromEntries(Object.entries(categories).map(([key, item]) => [key, item.label]));
-const dateFormat = new Intl.DateTimeFormat("en-IN", {
-    day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata",
-});
-const when = value => dateFormat.format(new Date(value));
-
-function action(label, click, className) {
-    const button = el("button", label, className);
-    button.type = "button";
-    button.addEventListener("click", click);
-    return button;
+function iconMark(type) {
+    const marks = { total: "T", open: "O", progress: "P", resolved: "R", priority: "!", team: "TM", activity: "A" };
+    return marks[type] || "CH";
 }
 
 function statusPill(status) {
-    return el("span", statuses[status], "pill pill-" + status);
+    return el("span", statuses[status] || status, "badge " + status);
 }
 
-export function renderList(container, requests, selected, staff, choose) {
-    container.replaceChildren();
-    if (!requests.length) {
-        container.append(el("p", "No requests match this view.", "empty"));
-        return;
+function priorityPill(priority) {
+    return el("span", availablePriorities[priority] || "Not set", "badge priority-" + priority);
+}
+
+export function pageHead(title, description, action) {
+    const head = el("header", undefined, "page-head");
+    const copy = el("div");
+    copy.append(el("h1", title), el("p", description));
+    head.append(copy);
+    if (action) {
+        const actions = el("div", undefined, "page-actions");
+        actions.append(action);
+        head.append(actions);
     }
-    for (const request of requests) {
-        const row = action(undefined, () => choose(request.id), "request-row");
-        row.dataset.id = request.id;
-        row.setAttribute("aria-current", String(request.id === selected));
-        const meta = el("span", request.id + " · " + (staff ? request.sender : when(request.receivedAt)), "row-meta");
-        const title = el("strong", request.subject);
-        const badges = el("span", undefined, "badges");
-        badges.append(statusPill(request.review.status));
-        if (staff && request.review.priority) {
-            badges.append(el("span", availablePriorities[request.review.priority], "priority priority-" + request.review.priority));
+    return head;
+}
+
+function metric(label, value, type, footer) {
+    const card = el("article", undefined, "metric");
+    const top = el("div", undefined, "metric-top");
+    top.append(el("span", label), el("span", iconMark(type), "metric-icon"));
+    card.append(top, el("strong", String(value)), el("span", footer, "metric-footer"));
+    return card;
+}
+
+export function renderDashboard(container, requests, actor, staff, navigate, openIntake) {
+    const owned = staff ? requests : requests.filter(request => request.studentId === actor.id);
+    const resolved = owned.filter(request => request.review.status === "resolved").length;
+    const open = owned.filter(request => request.review.status === "new").length;
+    const progress = owned.filter(request => ["assigned", "active", "waiting"].includes(request.review.status)).length;
+    const updates = owned.reduce((total, request) => total + (request.review.updates?.length || 0), 0);
+    container.append(pageHead(
+        staff ? "Good morning, Meghna" : "Good morning, " + actor.name.split(" ")[0],
+        staff ? "Here is your helpdesk queue for today." : "Track and manage your campus support requests.",
+        staff ? null : button("New request", openIntake, "primary"),
+    ));
+
+    const metrics = el("section", undefined, "metrics");
+    metrics.append(
+        metric("Total requests", owned.length, "total", "All available records"),
+        metric(staff ? "Pending" : "Open requests", staff ? owned.filter(r => r.review.status === "new").length : open, "open", "Needs attention"),
+        metric(staff ? "In progress" : "In progress", progress, "progress", "Currently being handled"),
+        metric("Resolved", resolved, "resolved", "Completed requests"),
+    );
+    container.append(metrics);
+
+    const grid = el("div", undefined, "dashboard-grid");
+    const recentPanel = el("section", undefined, "panel");
+    const recentHead = el("header", undefined, "panel-head");
+    recentHead.append(el("h2", "Recent requests"));
+    const viewAll = el("button", "View all", "text-button");
+    viewAll.type = "button";
+    viewAll.addEventListener("click", () => navigate(staff ? "incoming" : "requests"));
+    recentHead.append(viewAll);
+    recentPanel.append(recentHead);
+    const recent = [...owned].sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt)).slice(0, 6);
+    if (!recent.length) {
+        recentPanel.append(emptyState("No requests yet", "Create or receive a request to begin."));
+    } else {
+        for (const request of recent) recentPanel.append(requestMini(request, staff, () => navigate("detail", request.id)));
+    }
+
+    const side = el("aside", undefined, "panel");
+    const sideHead = el("header", undefined, "panel-head");
+    sideHead.append(el("h2", staff ? "Priority overview" : "Quick actions"));
+    side.append(sideHead);
+    if (staff) {
+        const priority = el("div", undefined, "activity-list");
+        priority.replaceChildren();
+        for (const key of ["high", "medium", "low"]) {
+            const count = owned.filter(r => r.review.priority === key).length;
+            const item = el("div", undefined, "activity-item");
+            item.append(el("span", key[0].toUpperCase(), "activity-icon"));
+            const copy = el("div");
+            copy.append(el("strong", (availablePriorities[key] || key) + " priority"),
+                el("p", count + " active request" + (count === 1 ? "" : "s")));
+            item.append(copy);
+            priority.append(item);
         }
-        row.append(meta, title, badges);
-        container.append(row);
+        side.append(priority);
+    } else {
+        const actions = el("div", undefined, "quick-actions");
+        const items = [
+            ["Create request", "Submit a campus issue", openIntake],
+            ["My requests", "View and search", () => navigate("requests")],
+            ["Notifications", "Check updates", () => navigate("notifications")],
+            ["Profile", "Manage account", () => navigate("profile")],
+        ];
+        for (const [title, text, action] of items) {
+            const control = el("button", undefined, "quick-action");
+            control.type = "button";
+            control.append(el("strong", title), el("span", text));
+            control.addEventListener("click", action);
+            actions.append(control);
+        }
+        side.append(actions);
     }
+    grid.append(recentPanel, side);
+    container.append(grid);
 }
 
-function labeled(labelText, control) {
+export function button(label, handler, className = "secondary") {
+    const control = el("button", label, className);
+    control.type = "button";
+    control.addEventListener("click", handler);
+    return control;
+}
+
+function requestMini(request, staff, open) {
+    const row = el("button", undefined, "request-mini");
+    row.type = "button";
+    row.addEventListener("click", open);
+    const copy = el("span", undefined, "request-mini-copy");
+    copy.append(el("strong", request.subject), el("small", request.id + " · " + (staff ? request.sender : shortWhen(request.receivedAt))));
+    row.append(copy, statusPill(request.review.status));
+    return row;
+}
+
+export function emptyState(title, copy) {
+    const node = el("div", undefined, "empty-state");
+    node.append(el("span", "—", "empty-icon"), el("strong", title), el("p", copy));
+    return node;
+}
+
+export function renderRequestTable(container, requests, staff, callbacks) {
+    const toolbar = el("section", undefined, "toolbar");
+    const search = el("label", "Search");
+    const searchInput = el("input");
+    searchInput.type = "search";
+    searchInput.placeholder = "Reference, subject or student";
+    search.append(searchInput);
+    const statusSelect = el("select");
+    options(statusSelect, statuses, "All statuses");
+    toolbar.append(search, labeledControl("Status", statusSelect));
+    const categorySelect = el("select");
+    const categoryValues = Object.fromEntries(Object.entries(categories).map(([key, item]) => [key, item.label]));
+    options(categorySelect, categoryValues, "All categories");
+    toolbar.append(labeledControl("Category", categorySelect));
+    if (staff) {
+        const prioritySelect = el("select");
+        options(prioritySelect, availablePriorities, "All priorities");
+        toolbar.append(labeledControl("Priority", prioritySelect));
+    } else {
+        toolbar.append(labeledControl("Sort", sortSelect()));
+    }
+    container.append(toolbar);
+
+    const panel = el("section", undefined, "panel table-panel");
+    const tableWrap = el("div", undefined, "table-scroll");
+    const table = el("table", undefined, "request-table");
+    table.innerHTML = "<thead><tr><th>Request</th><th>Status</th><th>Category</th><th>" +
+        (staff ? "Priority" : "Received") + "</th><th>Reference</th></tr></thead>";
+    const body = el("tbody");
+    table.append(body);
+    tableWrap.append(table);
+    panel.append(tableWrap);
+    container.append(panel);
+
+    let sort = "newest";
+    const render = () => {
+        const query = searchInput.value.trim().toLowerCase();
+        const visible = requests.filter(request => {
+            const searchable = [request.id, request.subject, request.text, request.sender].join(" ").toLowerCase();
+            const category = request.review.category || request.category || "";
+            return searchable.includes(query)
+                && (!statusSelect.value || request.review.status === statusSelect.value)
+                && (!categorySelect.value || category === categorySelect.value)
+                && (!staff || !toolbar.querySelector("select:nth-of-type(3)")?.value || request.review.priority === toolbar.querySelector("select:nth-of-type(3)").value);
+        }).sort((a, b) => {
+            if (sort === "oldest") return Date.parse(a.receivedAt) - Date.parse(b.receivedAt);
+            if (sort === "subject") return a.subject.localeCompare(b.subject);
+            return Date.parse(b.receivedAt) - Date.parse(a.receivedAt);
+        });
+        body.replaceChildren();
+        if (!visible.length) {
+            const row = el("tr");
+            const cell = el("td", "", "");
+            cell.colSpan = 5;
+            cell.append(emptyState("No matching requests", "Try changing or clearing your filters."));
+            row.append(cell);
+            body.append(row);
+        }
+        for (const request of visible) {
+            const row = el("tr");
+            row.tabIndex = 0;
+            row.addEventListener("click", () => callbacks.open(request.id));
+            row.addEventListener("keydown", event => {
+                if (event.key === "Enter" || event.key === " ") callbacks.open(request.id);
+            });
+            const title = el("td");
+            const titleCopy = el("span", undefined, "request-title");
+            titleCopy.append(el("strong", request.subject), el("small", staff ? request.sender : shortWhen(request.receivedAt)));
+            title.append(titleCopy);
+            const status = el("td");
+            status.append(statusPill(request.review.status));
+            const category = el("td");
+            const categoryKey = request.review.category || request.category || "other";
+            category.append(el("span", categories[categoryKey]?.label || "Other", "table-muted"));
+            const fourth = el("td");
+            fourth.append(staff ? priorityPill(request.review.priority) : el("span", shortWhen(request.receivedAt), "table-muted"));
+            const ref = el("td");
+            ref.append(el("span", request.id, "table-muted"));
+            row.append(title, status, category, fourth, ref);
+            body.append(row);
+        }
+    };
+    searchInput.addEventListener("input", render);
+    statusSelect.addEventListener("change", render);
+    categorySelect.addEventListener("change", render);
+    if (staff) {
+        const prioritySelect = toolbar.querySelectorAll("select")[2];
+        prioritySelect.addEventListener("change", render);
+    } else {
+        const sortSelectControl = toolbar.querySelectorAll("select")[2];
+        sortSelectControl.addEventListener("change", () => { sort = sortSelectControl.value; render(); });
+    }
+    render();
+}
+
+function labeledControl(labelText, control) {
     const label = el("label", labelText);
     label.append(control);
     return label;
 }
 
-function setControlError(control, errorId, message) {
-    const error = control.form?.querySelector("#" + CSS.escape(errorId));
-    control.setAttribute("aria-invalid", "true");
-    control.setAttribute("aria-describedby", errorId);
-    if (error) error.textContent = message;
-}
-
-function clearControlError(control, errorId) {
-    const error = control.form?.querySelector("#" + CSS.escape(errorId));
-    control.removeAttribute("aria-invalid");
-    if (error) error.textContent = "";
-}
-
-function fieldError(errorId) {
-    const error = el("p", "", "field-error");
-    error.id = errorId;
-    error.setAttribute("role", "alert");
-    return error;
-}
-
-function labeledField(labelText, control, errorId) {
-    const label = labeled(labelText, control);
-    label.append(fieldError(errorId));
-    return label;
-}
-
-function selector(name, values, current, emptyLabel) {
+function sortSelect() {
     const select = el("select");
-    select.name = name;
-    select.id = "triage-" + name;
-    options(select, values, emptyLabel);
-    select.value = current;
+    options(select, { newest: "Newest first", oldest: "Oldest first", subject: "Subject A-Z" });
     return select;
 }
 
-function submitButton(label) {
-    const button = el("button", label, "primary");
-    button.type = "submit";
-    return button;
+export function renderRequestDetail(container, request, actor, staff, onSave, onSend, navigateBack) {
+    if (!request) {
+        container.append(emptyState("Request unavailable", "The selected request could not be found."));
+        return;
+    }
+    const headAction = button("Back", navigateBack, "secondary");
+    container.append(pageHead("Request details", request.id, headAction));
+    const layout = el("div", undefined, "detail-layout");
+    const main = el("article", undefined, "detail-panel");
+    const header = el("header", undefined, "detail-header");
+    header.append(el("div", undefined, "detail-meta").append ? el("div") : el("div"));
+    header.replaceChildren();
+    const meta = el("div", undefined, "detail-meta");
+    meta.append(statusPill(request.review.status), priorityPill(request.review.priority), el("span", request.id));
+    header.append(meta, el("h2", request.subject),
+        el("p", request.sender + " · " + when(request.receivedAt), "table-muted"));
+    main.append(header);
+    const report = el("section", undefined, "detail-section");
+    report.append(el("h3", "Original report"));
+    if (request.location) report.append(el("p", "Location: " + request.location, "location-line"));
+    report.append(el("p", request.text, "report-text"));
+    main.append(report);
+
+    const timeline = el("section", undefined, "detail-section");
+    timeline.append(el("h3", "Request history"));
+    const list = el("div", undefined, "timeline");
+    list.append(timelineItem("S", "Request submitted", request.sender + " submitted this request.", request.receivedAt));
+    for (const update of request.review.updates || []) {
+        list.append(timelineItem("R", "Response from " + update.author, update.text, update.at));
+    }
+    if (!request.review.updates?.length) list.append(timelineItem("H", "Awaiting updates", "No staff responses have been added yet.", request.receivedAt));
+    timeline.append(list);
+    main.append(timeline);
+    layout.append(main);
+
+    const side = el("aside", undefined, "side-panel");
+    if (request.review.team) {
+        const assignment = el("section", undefined, "detail-section");
+        assignment.append(el("h3", "Assignment"));
+        const card = el("div", undefined, "assignment-card");
+        card.append(el("strong", teams[request.review.team] || "Unassigned"), el("p", request.review.handoff || "No handoff notes."));
+        assignment.append(card);
+        side.append(assignment);
+    }
+    if (staff) {
+        side.append(renderTriage(request, onSave));
+        side.append(renderReply(request, onSend));
+    } else {
+        const conversation = el("section", undefined, "detail-section");
+        conversation.append(el("h3", "Conversation"));
+        if (request.review.updates?.length) {
+            for (const update of request.review.updates) conversation.append(el("p", update.text, "report-text"));
+        } else {
+            conversation.append(el("p", "No staff replies yet.", "table-muted"));
+        }
+        side.append(conversation);
+    }
+    layout.append(side);
+    container.append(layout);
 }
 
-function assistant(request, reviewForm, replyBox) {
-    const panel = el("section", undefined, "assistant");
-    const header = el("div", undefined, "assistant-head");
-    header.append(el("h3", "Triage assistant"), el("span", "Trial build", "assistant-label"));
-    const hint = el("p", "Preview a suggested category, priority, and handoff. Staff still decide what goes to the assigned team.");
-    const result = el("p", "", "assistant-result");
-    result.setAttribute("role", "status");
-    const draftArea = el("div", undefined, "draft-area");
-    const generate = action("Generate AI draft", async () => {
+function timelineItem(mark, title, copy, at) {
+    const item = el("article", undefined, "timeline-item");
+    item.append(el("span", mark, "timeline-dot"));
+    const text = el("div", undefined, "timeline-copy");
+    text.append(el("strong", title), el("p", copy), el("small", when(at)));
+    item.append(text);
+    return item;
+}
+
+function setError(control, errorId, message) {
+    control.setAttribute("aria-invalid", "true");
+    const error = control.closest("form")?.querySelector(".error");
+    if (error) error.textContent = message;
+}
+function clearError(control, errorId) {
+    control.removeAttribute("aria-invalid");
+    const error = control.closest("form")?.querySelector(".error");
+    if (error) error.textContent = "";
+}
+
+function renderTriage(request, onSave) {
+    const section = el("section", undefined, "detail-section");
+    section.append(el("h3", "Triage and assignment"));
+    const form = el("form", undefined, "triage-form");
+    form.noValidate = true;
+    const grid = el("div", undefined, "triage-grid");
+    const category = el("select");
+    options(category, Object.fromEntries(Object.entries(categories).map(([key, item]) => [key, item.label])), "Choose category");
+    category.value = request.review.category || "";
+    const priority = el("select");
+    options(priority, availablePriorities, "Choose priority");
+    priority.value = request.review.priority || "";
+    const team = el("select");
+    options(team, teams, "Unassigned");
+    team.value = request.review.team || "";
+    const status = el("select");
+    options(status, statuses);
+    status.value = request.review.status || "new";
+    grid.append(labeledControl("Category", category), labeledControl("Priority", priority),
+        labeledControl("Team", team), labeledControl("Status", status));
+    form.append(grid);
+    const handoff = el("textarea");
+    handoff.rows = 3;
+    handoff.maxLength = 600;
+    handoff.value = request.review.handoff || "";
+    handoff.placeholder = "Write handoff notes...";
+    const handoffLabel = labeledControl("Handoff notes", handoff);
+    form.append(handoffLabel);
+    const triageError = el("p", "", "error");
+    triageError.setAttribute("role", "alert");
+    form.append(triageError);
+    for (const control of [category, priority, team, status]) {
+        control.addEventListener("change", () => { control.removeAttribute("aria-invalid"); triageError.textContent = ""; });
+    }
+    handoff.addEventListener("input", () => { handoff.removeAttribute("aria-invalid"); triageError.textContent = ""; });
+
+    const assistant = el("div", undefined, "assistant-panel");
+    const assistantHead = el("div", undefined, "assistant-panel-head");
+    assistantHead.append(el("strong", "Triage assistant"), el("span", "Local draft", "table-muted"));
+    const draft = el("div", undefined, "assistant-draft");
+    const generate = button("Generate draft", async () => {
         generate.disabled = true;
-        result.textContent = "Preparing a draft…";
-        draftArea.replaceChildren();
+        draft.replaceChildren();
+        draft.append(el("p", "Preparing a local rule-based draft..."));
         try {
-            const { id, subject, location, text, review } = request;
             const proposed = await suggestTriage({
-                id, subject, location, text,
-                current: { category: review.category, priority: review.priority, team: review.team },
+                id: request.id, subject: request.subject, location: request.location, text: request.text,
+                current: { category: category.value, priority: priority.value, team: team.value },
             });
             if (!proposed) {
-                result.textContent = "The assistant isn’t connected yet. Continue with manual triage.";
+                draft.replaceChildren(el("p", "No suggestion is available. Continue with manual triage."));
                 return;
             }
-            result.textContent = "Review the recommendation before using it.";
-            const summary = el("dl", undefined, "recommendation");
-            for (const [label, item] of [
-                ["Category", categoryNames[proposed.category]],
-                ["Priority", availablePriorities[proposed.priority]],
-                ["Team", teams[proposed.team]],
+            draft.replaceChildren();
+            const summary = el("dl");
+            const rows = [
+                ["Category", categories[proposed.category]?.label || "Other"],
+                ["Priority", availablePriorities[proposed.priority] || "Not set"],
+                ["Team", teams[proposed.team] || "Unassigned"],
                 ["Reason", proposed.reason],
-                ["Handoff", proposed.handoff],
-                ["Proposed reply", proposed.reply],
-            ]) {
-                if (typeof item === "string" && item) summary.append(el("dt", label), el("dd", item));
-            }
-            const apply = action("Use draft in review", () => {
-                const fields = reviewForm.elements;
-                if (Object.hasOwn(categoryNames, proposed.category)) fields.category.value = proposed.category;
-                if (Object.hasOwn(availablePriorities, proposed.priority)) fields.priority.value = proposed.priority;
-                if (Object.hasOwn(teams, proposed.team)) fields.team.value = proposed.team;
-                if (typeof proposed.handoff === "string") fields.handoff.value = proposed.handoff.slice(0, fields.handoff.maxLength);
-                if (typeof proposed.reply === "string") replyBox.value = proposed.reply.slice(0, replyBox.maxLength);
-                result.textContent = "Copied to editable fields. Review and save the triage or send the reply when ready.";
-                fields.category.focus();
-            });
-            draftArea.append(summary, apply);
+            ];
+            for (const [label, value] of rows) summary.append(el("dt", label), el("dd", value));
+            const apply = button("Use draft", () => {
+                if (proposed.category) category.value = proposed.category;
+                if (proposed.priority) priority.value = proposed.priority;
+                if (proposed.team) team.value = proposed.team;
+                if (proposed.handoff) handoff.value = proposed.handoff.slice(0, 600);
+                triageError.textContent = "Draft applied. Review the values before saving.";
+            }, "secondary");
+            draft.append(summary, apply);
         } catch {
-            result.textContent = "The assistant couldn’t prepare a draft. Continue with manual triage.";
+            draft.replaceChildren(el("p", "The draft could not be prepared. Continue with manual triage."));
         } finally {
             generate.disabled = false;
         }
-    }, "assistant-button");
-    panel.append(header, hint, generate, result, draftArea);
-    return panel;
-}
-
-function manualReview(request, onSave) {
-    const { review } = request;
-    const form = el("form", undefined, "review-form");
-    form.setAttribute("aria-label", "Manual triage");
-    form.noValidate = true;
-
-    const category = selector("category", categoryNames, review.category, "Choose category");
-    const priority = selector("priority", availablePriorities, review.priority, "Choose priority");
-    const team = selector("team", teams, review.team, "Unassigned");
-    const status = selector("status", statuses, review.status);
-    for (const control of [category, priority, team, status]) control.required = true;
-
-    const grid = el("div", undefined, "review-fields");
-    grid.append(
-        labeledField("Category", category, "triage-category-error"),
-        labeledField("Priority", priority, "triage-priority-error"),
-        labeledField("Assign to team", team, "triage-team-error"),
-        labeledField("Status", status, "triage-status-error"),
-    );
-
-    const handoff = el("textarea");
-    handoff.id = "triage-handoff";
-    handoff.name = "handoff";
-    handoff.value = review.handoff;
-    handoff.maxLength = 600;
-    handoff.rows = 2;
-    handoff.placeholder = "Tell the receiving team what to check or do.";
-    handoff.setAttribute("aria-describedby", "triage-handoff-error");
-
-    const handoffLabel = labeled("Team handoff", handoff);
-    handoffLabel.append(fieldError("triage-handoff-error"));
-    form.append(el("h3", "Manual triage"), grid, handoffLabel, submitButton("Save triage"));
-
-    const clearOnChange = [
-        [category, "triage-category-error"],
-        [priority, "triage-priority-error"],
-        [team, "triage-team-error"],
-        [status, "triage-status-error"],
-        [handoff, "triage-handoff-error"],
-    ];
-    for (const [control, errorId] of clearOnChange) {
-        control.addEventListener(control.tagName === "SELECT" ? "change" : "input", () => clearControlError(control, errorId));
-    }
-
+    }, "secondary");
+    assistant.append(assistantHead, el("p", "Suggestions use local rules and require staff review."), generate, draft);
+    section.append(assistant);
+    const submit = button("Save triage", () => {}, "primary");
+    submit.type = "submit";
+    form.append(submit);
     form.addEventListener("submit", async event => {
         event.preventDefault();
-        const values = Object.fromEntries(new FormData(form));
-        let firstInvalid = null;
-
-        clearControlError(category, "triage-category-error");
-        clearControlError(priority, "triage-priority-error");
-        clearControlError(team, "triage-team-error");
-        clearControlError(status, "triage-status-error");
-        clearControlError(handoff, "triage-handoff-error");
-
-        if (!Object.hasOwn(categoryNames, values.category)) {
-            setControlError(category, "triage-category-error", "Choose a category.");
-            firstInvalid ??= category;
-        }
-        if (!Object.hasOwn(availablePriorities, values.priority)) {
-            setControlError(priority, "triage-priority-error", "Choose a priority.");
-            firstInvalid ??= priority;
-        }
-        if (!Object.hasOwn(teams, values.team)) {
-            setControlError(team, "triage-team-error", "Choose an assigned team.");
-            firstInvalid ??= team;
-        }
-        if (!Object.hasOwn(statuses, values.status)) {
-            setControlError(status, "triage-status-error", "Choose a status.");
-            firstInvalid ??= status;
-        }
-
-        const handoffText = String(values.handoff || "").trim();
-        if (values.status === "assigned" && !handoffText) {
-            setControlError(handoff, "triage-handoff-error", "Write a handoff before assigning this request.");
-            firstInvalid ??= handoff;
-        } else if (handoffText.length > 600) {
-            setControlError(handoff, "triage-handoff-error", "Handoff must be 600 characters or fewer.");
-            firstInvalid ??= handoff;
-        }
-
-        if (firstInvalid) {
-            firstInvalid.focus();
-            return;
-        }
-
-        const button = form.querySelector("button[type=submit]");
-        button.disabled = true;
-        try {
-            await onSave(values);
-        } finally {
-            button.disabled = false;
-        }
+        let first = null;
+        if (!category.value) { setError(category, "", "Choose a category."); first ??= category; }
+        if (!priority.value) { setError(priority, "", "Choose a priority."); first ??= priority; }
+        if (!team.value) { setError(team, "", "Choose a team."); first ??= team; }
+        if (status.value === "assigned" && !handoff.value.trim()) { setError(handoff, "", "Write handoff notes."); first ??= handoff; }
+        if (first) { first.focus(); return; }
+        submit.disabled = true;
+        try { await onSave({ category: category.value, priority: priority.value, team: team.value, status: status.value, handoff: handoff.value.trim() }); }
+        finally { submit.disabled = false; }
     });
-    return form;
-}
-
-function updateComposer(onSend) {
-    const form = el("form", undefined, "reply-form");
-    form.noValidate = true;
-    const reply = el("textarea");
-    reply.id = "reply-text";
-    reply.name = "reply";
-    reply.minLength = 1;
-    reply.maxLength = 1200;
-    reply.rows = 3;
-    reply.required = true;
-    reply.placeholder = "Tell the student what happens next.";
-    reply.setAttribute("aria-describedby", "reply-error");
-    form.append(labeled("Reply to student", reply), fieldError("reply-error"), submitButton("Send update"));
-
-    reply.addEventListener("input", () => clearControlError(reply, "reply-error"));
-    form.addEventListener("submit", async event => {
-        event.preventDefault();
-        clearControlError(reply, "reply-error");
-        const text = reply.value.trim();
-        if (!text) {
-            setControlError(reply, "reply-error", "Enter an update before sending.");
-            reply.focus();
-            return;
-        }
-        if (text.length > 1200) {
-            setControlError(reply, "reply-error", "Update must be 1200 characters or fewer.");
-            reply.focus();
-            return;
-        }
-
-        const button = form.querySelector("button[type=submit]");
-        button.disabled = true;
-        try {
-            await onSend(text);
-            reply.value = "";
-        } finally {
-            button.disabled = false;
-        }
-    });
-    return { form, reply };
-}
-
-function history(updates) {
-    const section = el("section", undefined, "thread");
-    section.append(el("h3", "Updates"));
-    if (!updates.length) {
-        section.append(el("p", "No updates have been sent.", "muted"));
-    }
-    for (const update of updates) {
-        const article = el("article", undefined, "update");
-        article.append(el("p", update.author + " · " + when(update.at), "row-meta"), el("p", update.text, "original"));
-        section.append(article);
-    }
+    section.append(form);
     return section;
 }
 
-export function renderTicket(container, request, staff, onSave, onSend) {
-    container.replaceChildren();
-    if (!request) {
-        container.append(el("p", "Select a request to see its details.", "empty"));
-        return;
-    }
-    const cap = el("header", undefined, "ticket-head");
-    const metadata = el("div", undefined, "ticket-meta");
-    metadata.append(el("span", request.id), statusPill(request.review.status));
-    cap.append(metadata, el("h2", request.subject),
-        el("p", request.sender + " · " + request.channel + " · " + when(request.receivedAt), "muted"));
-    const original = el("section", undefined, "request-body");
-    original.append(el("h3", "Original report"));
-    if (request.location) original.append(el("p", request.location, "location"));
-    original.append(el("p", request.text, "original"));
-    container.append(cap, original);
-    if (staff && request.review.team && request.review.handoff) {
-        const assignment = el("section", undefined, "request-body");
-        assignment.append(el("h3", "Assigned work"), el("p", teams[request.review.team], "location"),
-            el("p", request.review.handoff, "original"));
-        container.append(assignment);
-    }
-    if (staff) {
-        const review = manualReview(request, onSave);
-        const composer = updateComposer(onSend);
-        container.append(assistant(request, review, composer.reply), review, composer.form);
-    } else if (request.review.team) {
-        container.append(el("p", "Assigned to " + teams[request.review.team], "owner"));
-    }
-    container.append(history(request.review.updates));
+function renderReply(request, onSend) {
+    const section = el("section", undefined, "detail-section");
+    section.append(el("h3", "Reply to student"));
+    const form = el("form", undefined, "reply-form");
+    form.noValidate = true;
+    const reply = el("textarea");
+    reply.rows = 4;
+    reply.maxLength = 1200;
+    reply.placeholder = "Tell the student what happens next.";
+    form.append(labeledControl("Update", reply));
+    const send = button("Send update", () => {}, "primary");
+    send.type = "submit";
+    form.append(send);
+    const replyError = el("p", "", "error");
+    replyError.setAttribute("role", "alert");
+    form.append(replyError);
+    reply.addEventListener("input", () => { reply.removeAttribute("aria-invalid"); replyError.textContent = ""; });
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        const text = reply.value.trim();
+        if (!text) { setError(reply, "", "Enter an update."); reply.focus(); return; }
+        send.disabled = true;
+        try {
+            await onSend(text);
+            reply.value = "";
+        } finally { send.disabled = false; }
+    });
+    section.append(form);
+    return section;
 }
