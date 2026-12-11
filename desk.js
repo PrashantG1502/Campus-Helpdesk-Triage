@@ -88,6 +88,7 @@ function openWorkspace(account) {
     state.selected = null;
     screen.signin.hidden = true;
     screen.workspace.hidden = false;
+    document.querySelector(".skip")?.setAttribute("href", "#main");
     screen.name.textContent = account.name;
     screen.role.textContent = account.role;
     screen.topbarName.textContent = account.name;
@@ -131,6 +132,7 @@ byId("signout").addEventListener("click", () => {
     screen.list.replaceChildren();
     screen.workspace.hidden = true;
     screen.signin.hidden = false;
+    document.querySelector(".skip")?.setAttribute("href", "#signin-form");
     screen.picker.focus();
 });
 byId("requests-nav").addEventListener("click", () => { resetFilters(); render(); });

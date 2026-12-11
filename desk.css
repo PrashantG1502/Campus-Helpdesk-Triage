@@ -4,8 +4,8 @@
     --blue: #3474B9;
     --grey: #E9EDF2;
     --charcoal: #303945;
-    --muted: #5D6672;
-    --line: #D8DEE6;
+    --muted: #303945;
+    --line: #E9EDF2;
     --success: #2F7D4A;
     --warning: #8A5A12;
     --error: #A33A34;
@@ -28,11 +28,11 @@ button {
     text-align: left;
     font-weight: 650;
 }
-button:hover { border-color: #BAC4CF; background: var(--grey); }
+button:hover { border-color: var(--blue); background: var(--grey); }
 button:disabled { opacity: .58; cursor: wait; }
-:focus-visible { outline: 3px solid rgba(52, 116, 185, .32); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .primary { background: var(--blue); border-color: var(--blue); color: var(--white); }
-.primary:hover { background: #285F96; border-color: #285F96; }
+.primary:hover { background: var(--charcoal); border-color: var(--charcoal); }
 h1, h2, h3, p { margin: 0; }
 h1, h2 { line-height: 1.15; }
 h1 { font-size: clamp(1.75rem, 3vw, 2.35rem); font-weight: 700; }
@@ -42,13 +42,13 @@ label { display: grid; gap: .38rem; font-size: .86rem; font-weight: 650; min-wid
 input, select, textarea {
     width: 100%;
     padding: .68rem .72rem;
-    border: 1px solid #C9D1DA;
+    border: 1px solid var(--line);
     background: var(--white);
     color: var(--charcoal);
     border-radius: 6px;
     font-weight: 400;
 }
-input:focus, select:focus, textarea:focus { border-color: var(--blue); outline: 3px solid rgba(52, 116, 185, .14); }
+input:focus, select:focus, textarea:focus { border-color: var(--blue); outline: 3px solid var(--grey); }
 textarea { resize: vertical; }
 .skip { position: fixed; left: 1rem; top: 1rem; z-index: 20; transform: translateY(-300%); background: var(--white); color: var(--charcoal); padding: .55rem .75rem; border: 1px solid var(--line); }
 .skip:focus { transform: translateY(0); }
@@ -66,7 +66,7 @@ textarea { resize: vertical; }
 }
 .signin-story { min-height: 430px; color: var(--white); background: var(--charcoal); padding: clamp(1.5rem, 4vw, 3rem); display: grid; align-content: space-between; gap: 2.5rem; }
 .signin-story h1 { margin-bottom: 1rem; max-width: 12ch; }
-.signin-story p { color: #E4E8EC; max-width: 34ch; }
+.signin-story p { color: var(--grey); max-width: 34ch; }
 .local-label { font-size: .82rem; }
 .signin-form { display: grid; align-content: center; gap: 1.05rem; padding: clamp(1.5rem, 4vw, 3rem); }
 .signin-form button { justify-self: start; }
@@ -105,18 +105,18 @@ main { width: 100%; min-width: 0; padding: 0 clamp(1rem, 3vw, 2.25rem) clamp(1.2
 .request-list { max-height: min(68vh, 694px); overflow: auto; }
 .request-row { display: grid; gap: .34rem; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: .78rem .85rem; background: var(--white); }
 .request-row:last-child { border-bottom: 0; }
-.request-row[aria-current=true] { background: #F1F6FB; box-shadow: inset 3px 0 var(--blue); }
+.request-row[aria-current=true] { background: var(--grey); box-shadow: inset 3px 0 var(--blue); }
 .request-row strong { font-size: .92rem; overflow-wrap: anywhere; }
 .request-row:focus-visible { outline-offset: -3px; }
 .row-meta { font-size: .78rem; color: var(--muted); font-weight: 400; }
 .badges, .ticket-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
 .pill { border: 1px solid var(--line); background: var(--grey); border-radius: 999px; padding: .16rem .48rem; font-size: .72rem; font-weight: 650; }
-.pill-assigned, .pill-active { background: #EDF4FB; color: #285F96; border-color: #AFC7DF; }
-.pill-waiting, .priority-high { background: #FFF4DD; color: var(--warning); border-color: #E7C78A; }
+.pill-assigned, .pill-active { background: var(--grey); color: var(--charcoal); border-color: var(--line); }
+.pill-waiting, .priority-high { background: var(--grey); color: var(--warning); border-color: var(--line); }
 .priority { border: 1px solid var(--line); border-radius: 999px; padding: .16rem .45rem; font-size: .74rem; }
 .priority-medium { background: var(--grey); color: var(--charcoal); }
 .priority-low { background: var(--white); color: var(--muted); }
-.pill-resolved { background: #EDF7F0; color: var(--success); border-color: #BDD7C6; }
+.pill-resolved { background: var(--grey); color: var(--success); border-color: var(--line); }
 .ticket { display: grid; gap: .95rem; padding: clamp(.85rem, 2vw, 1.35rem); overflow-wrap: anywhere; }
 .ticket-meta { color: var(--muted); font-size: .82rem; }
 .ticket-head h2 { margin-top: .42rem; }
@@ -127,7 +127,7 @@ main { width: 100%; min-width: 0; padding: 0 clamp(1rem, 3vw, 2.25rem) clamp(1.2
 .empty { padding: .85rem; color: var(--muted); }
 .assistant { display: grid; gap: .55rem; border: 1px solid var(--line); background: var(--grey); border-radius: 8px; padding: .75rem; }
 .assistant-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem; align-items: baseline; }
-.assistant-label { font-size: .73rem; color: #285F96; }
+.assistant-label { font-size: .73rem; color: var(--blue); }
 .assistant > p { font-size: .87rem; }
 .assistant-button { justify-self: start; }
 .assistant-result { color: var(--warning); }
@@ -140,8 +140,8 @@ main { width: 100%; min-width: 0; padding: 0 clamp(1rem, 3vw, 2.25rem) clamp(1.2
 .review-form button, .reply-form button { justify-self: start; }
 .update { padding-left: .65rem; border-left: 2px solid var(--blue); }
 .update p + p { margin-top: .18rem; }
-dialog { width: min(500px, calc(100% - 1rem)); border: 1px solid var(--line); background: var(--white); color: var(--charcoal); padding: 1.15rem; border-radius: 8px; }
-dialog::backdrop { background: rgba(48, 57, 69, .52); }
+dialog { width: min(500px, calc(100% - 1rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; border: 1px solid var(--line); background: var(--white); color: var(--charcoal); padding: 1.15rem; border-radius: 8px; }
+dialog::backdrop { background: var(--charcoal); }
 dialog form { display: grid; gap: .85rem; }
 .dialog-head { display: flex; justify-content: space-between; gap: .6rem; align-items: center; }
 .button-row { display: flex; justify-content: end; }
