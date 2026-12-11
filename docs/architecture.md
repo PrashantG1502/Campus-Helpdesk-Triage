@@ -10,7 +10,7 @@ This document describes the implementation currently in this repository. Propose
 
 ## 2. Current architecture and style
 
-**VERIFIED:** The app is a small, static, browser-rendered application using vanilla HTML, CSS, and JavaScript ES modules. `index.html` is the page shell; `desk.js` initializes the app and coordinates events; `view.js` builds DOM views; `store.js` loads sample data and persists browser-local changes. There is no client-side router, framework, server API, or hosted database in the inspected project.
+**VERIFIED:** The app remains a small, browser-rendered application using vanilla HTML, CSS, and JavaScript ES modules. Vite now provides local development and production builds; no application framework or client-side router was added. `index.html` is the page shell; `desk.js` initializes the app and coordinates events; `view.js` builds DOM views; `store.js` still loads sample data and persists browser-local changes. A Supabase project is reported by the project owner, but no current application module imports the client foundation or makes an authentication/database request.
 
 ## 3. Repository structure and responsibilities
 
@@ -24,17 +24,22 @@ This document describes the implementation currently in this repository. Propose
 | `ai.js` | Current triage suggestion function and category-to-team mapping. |
 | `rules.js` | Keyword-based category and priority rules used by the current suggestion function. |
 | `data/messages.json` | Static sample-message fixture; currently 40 entries. |
+| `package.json`, `package-lock.json` | Vite scripts and pinned npm dependency versions, including `@supabase/supabase-js`. |
+| `supabase-client.js` | Exports one client initialized from Vite environment variables; currently not imported by the app. |
+| `.env.example` | Placeholder names for local Supabase URL and publishable/anon key configuration; contains no project credentials. |
 | `README.md` | Local run instructions and demo workflow. |
 | `START-HERE.md` | Starter instructions and links to the challenge materials. |
 | `PS.md` | Challenge brief and expected demonstration. |
 | `DEVLOG.md` | Staff notes about current behavior and observed triage errors. |
 | `IDEAS.md` | Backlog notes; these are not evidence of implemented behavior. |
-| `.gitignore` | Ignores Python `__pycache__/`. |
+| `.gitignore` | Ignores Python cache, local environment files except `.env.example`, `node_modules/`, and Vite `dist/`. |
 | `docs/architecture.md` | This architecture and current-state reference. |
 
 ## 4. Module boundaries and dependencies
 
 `desk.js` owns the current UI state and calls store operations or view functions. `view.js` renders UI and receives callbacks from `desk.js`; it imports category labels, store enumerations, and `suggestTriage`. `ai.js` imports the pure rules from `rules.js`. `store.js` has no imports from the other application modules and reads the JSON fixture with `fetch`.
+
+`supabase-client.js` imports `createClient` from `@supabase/supabase-js` and exports one client. It is not connected to `desk.js` or `store.js`; authentication and ticket CRUD remain unchanged.
 
 ```mermaid
 flowchart TD
@@ -101,7 +106,7 @@ flowchart TD
 - **New submissions (VERIFIED):** `submitRequest()` adds a request to the `submissions` array under the `campus-helpdesk-workspace-v2` localStorage key.
 - **Reviews and updates (VERIFIED):** `saveReview()` stores review fields by request ID; `sendUpdate()` appends a timestamped update in that review record.
 - **Combined view (VERIFIED):** `allRequests()` combines locally saved submissions with the fetched seed and merges saved review fields into each request.
-- **No server persistence (VERIFIED):** No API or database connection is present in the inspected source. Browser-local data is not a shared multi-user record store.
+- **No Supabase requests yet (VERIFIED):** A client initialization module is present, but the current app does not import it or call Supabase Auth or the database. Browser-local data is not a shared multi-user record store.
 - **Cross-tab behavior (VERIFIED):** `desk.js` listens for a `storage` event for the application key and rerenders when another same-origin tab changes it.
 
 ## 8. Sign-in and session behavior
@@ -120,17 +125,18 @@ flowchart TD
 - `priorityFor()` marks any text containing `urgent` as high, checks a small fixed set of phrases for medium, and otherwise returns low.
 - `view.js` displays the result as a draft and lets staff copy supported values into editable fields. The manual review path is independent of draft generation.
 
-**Real AI integration (UNKNOWN / not present in this repository):** No provider, model, API endpoint, credentials configuration, or model response handling was found. The `async` function signature alone does not indicate a remote AI call.
+**Real AI integration (UNKNOWN / not present in this repository):** No provider, model, API endpoint, credentials configuration, or model response handling was found. The `async` function signature alone does not indicate a remote AI call. (The Supabase client foundation is separate and is not connected to triage.)
 
 ## 10. Runtime and development setup
 
-**VERIFIED:** The README documents running from the project directory with Python's standard-library static server:
+**VERIFIED:** The README now documents running Vite from the project directory:
 
 ```sh
-python -m http.server 8000 --bind 127.0.0.1
+npm install
+npm run dev
 ```
 
-Then open `http://127.0.0.1:8000/`. Serving over HTTP is needed for the module script and sample-data fetch. No JavaScript package manifest or install step is present. No deployment configuration was found; whether the app has been deployed elsewhere is **UNKNOWN**.
+Open the loopback URL printed by Vite (normally `http://127.0.0.1:5173/`). `npm run build` runs the Vite production build. The current Supabase client module reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, but it is not imported by the app; no credentials are needed for the current demo. `.env.example` contains placeholders only. No deployment configuration was found; whether the app has been deployed elsewhere is **UNKNOWN**.
 
 ## 11. Known architectural limitations and technical debt
 
